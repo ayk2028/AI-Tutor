@@ -1,0 +1,3566 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 튜터 공책</title>
+<meta name="theme-color" content="#1b2742">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI 튜터">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Math&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 배치: 한 화면 앱. 위는 단원과 개념 진행 띠, 가운데는 모눈 공책처럼 쌓이는 수업 기록, 아래는 다음 행동 하나와 질문 칸. */
+  --paper:#eef1f6;
+  --grid:rgba(40,62,110,.07);
+  --surface:#ffffff;
+  --ink:#1b2742;
+  --muted:#5d6883;
+  --line:#cfd6e4;
+  --marker:#ffe24d;
+  --pen:#d63a2c;
+  --ok:#1d7f55;
+  --bar:#3b62c4;
+  --btn-bg:#1b2742;
+  --btn-fg:#ffffff;
+  --display:"Gaegu","Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --paper:#121825; --grid:rgba(170,190,235,.06); --surface:#1b2333; --ink:#e7ebf5;
+    --muted:#9aa5c0; --line:#2e3a54; --marker:#665817; --pen:#ff7566; --ok:#5ccc98; --bar:#6f8fe6;
+    --btn-bg:#ffe24d; --btn-fg:#151b29;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#121825; --grid:rgba(170,190,235,.06); --surface:#1b2333; --ink:#e7ebf5;
+  --muted:#9aa5c0; --line:#2e3a54; --marker:#665817; --pen:#ff7566; --ok:#5ccc98; --bar:#6f8fe6;
+  --btn-bg:#ffe24d; --btn-fg:#151b29;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:22px 22px;
+  color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.7;
+  -webkit-text-size-adjust:100%;
+}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+#app{position:relative;height:100%;display:flex;flex-direction:column;max-width:680px;margin:0 auto}
+
+/* 위쪽 띠 */
+#top{display:flex;flex-direction:column;gap:8px;padding:12px 16px 10px;border-bottom:2px solid var(--ink);background:var(--paper)}
+.toprow{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px}
+#topicLabel{font-family:var(--display);font-size:22px;line-height:1.25}
+.topbtns{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.mini{flex:none;background:none;border:1.5px solid var(--line);border-radius:8px;padding:4px 10px;font-size:14px;color:var(--muted)}
+.mini[aria-pressed="true"]{background:var(--marker);border-color:var(--ink);color:var(--ink)}
+#stopVoiceBtn{border-color:var(--pen);color:var(--pen)}
+.check{display:flex;align-items:center;gap:10px;font-size:16px}
+.check input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--ink)}
+#steps{list-style:none;margin:0;padding:0;display:flex;gap:6px}
+#steps li{flex:1;min-width:0;height:26px;border:1.5px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:17px;color:var(--muted);background:var(--surface)}
+#steps li.current{background:var(--marker);border-color:var(--ink);color:var(--ink)}
+#steps li.mastered{border-color:var(--ok);color:var(--ok)}
+#steps li.weak{border-color:var(--pen);color:var(--pen)}
+
+/* 가운데: 스크롤 영역 */
+main{flex:1;min-height:0;overflow-y:auto;padding:20px 16px 28px}
+
+/* 시작 화면 */
+#setup h1,.page-title{font-family:var(--display);font-size:40px;line-height:1.1;margin:8px 0 6px;text-wrap:balance}
+#setup h1 span,.page-title span{background:linear-gradient(transparent 58%,var(--marker) 58%)}
+.lede{margin:0 0 22px;color:var(--muted);max-width:32em}
+fieldset{border:0;padding:0;margin:0 0 20px}
+legend{font-family:var(--display);font-size:22px;padding:0;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{position:relative}
+.chips input{position:absolute;opacity:0;inset:0;margin:0}
+.chips span{display:block;padding:7px 13px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px;line-height:1.4}
+.chips .chiphead{flex-basis:100%;margin:8px 0 0;font-size:14px;font-weight:700;color:var(--muted)}
+.chips .chiphead:first-child{margin-top:0}
+.chips input:checked + span{background:var(--marker);border-color:var(--ink)}
+.chips input:focus-visible + span{outline:3px solid var(--pen);outline-offset:2px}
+#customTopic{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px}
+.fieldnote{font-size:14px;color:var(--muted);margin:6px 0 0}
+.primary{display:block;width:100%;min-height:54px;border:0;border-radius:10px;background:var(--btn-bg);color:var(--btn-fg);font-family:var(--display);font-size:24px;line-height:1.2;padding:10px 16px}
+.primary:disabled{opacity:.45;cursor:default}
+.notice{border-left:4px solid var(--pen);padding:8px 12px;margin:14px 0 0;background:var(--surface);font-size:15px}
+#history{margin-top:30px}
+#history h2{font-family:var(--display);font-size:22px;margin:0 0 6px}
+#history ul{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--line)}
+#history li{padding:9px 0;border-bottom:1.5px solid var(--line);font-size:15px;display:flex;flex-direction:column;gap:2px}
+#history .when{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+
+/* 수업 기록 */
+#feed{display:flex;flex-direction:column;gap:22px}
+.card{scroll-margin-top:10px}
+.who{font-family:var(--display);font-size:20px;line-height:1.3;color:var(--muted);margin-bottom:4px}
+.rich p{margin:0 0 .8em;max-width:34em}
+.rich p:last-child{margin-bottom:0}
+.math{white-space:nowrap}
+math{font-size:1.08em;font-family:"Noto Sans Math","STIX Two Math","Cambria Math",math,serif}
+
+.divider{border-top:2px solid var(--ink);padding-top:12px}
+.divider .count{font-size:14px;color:var(--muted);letter-spacing:.04em}
+.divider h2{font-family:var(--display);font-size:30px;line-height:1.2;margin:0;text-wrap:balance}
+.divider h2 span{background:linear-gradient(transparent 58%,var(--marker) 58%)}
+.divider .goal{margin:4px 0 0;color:var(--muted);font-size:15px}
+
+.question{background:var(--surface);border:1.5px solid var(--ink);border-radius:12px;padding:14px 14px 12px}
+.question .who{color:var(--ink)}
+.choices{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.choice{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;text-align:left;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--paper);line-height:1.5}
+.choice .no{flex:none;position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:20px}
+.choice .txt{min-width:0;overflow-wrap:anywhere}
+.choice:disabled{cursor:default}
+.choice.picked{background:var(--marker);border-color:var(--ink)}
+.choice.right{border-color:var(--ok)}
+.choice.right .no::after{content:"";position:absolute;inset:-3px;border:3px solid var(--pen);border-radius:48% 52% 50% 50%/52% 48% 52% 48%;transform:rotate(-8deg)}
+.choice.wrong{border-color:var(--pen)}
+.choice.wrong .no::after{content:"";position:absolute;left:-4px;right:-4px;top:50%;border-top:3px solid var(--pen);transform:rotate(-52deg)}
+.qfoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:10px}
+.linkish{background:none;border:0;padding:4px 0;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.linkish:disabled{opacity:.4;cursor:default}
+.linkish.picked{color:var(--ink);background:var(--marker);padding:4px 8px;border-radius:6px;text-decoration:none}
+.submit{margin-top:12px}
+.submit[hidden]{display:none}
+
+.feedback .mark{font-family:var(--display);font-size:28px;line-height:1.2;color:var(--pen);margin-bottom:6px}
+.feedback.good .mark{color:var(--ok)}
+.feedback dl{margin:0;display:grid;gap:8px}
+.feedback dt{font-size:13px;color:var(--muted);letter-spacing:.04em}
+.feedback dd{margin:0}
+.note{margin:10px 0 0;font-family:var(--display);font-size:20px;line-height:1.35}
+
+.student{align-self:flex-end;max-width:85%;background:var(--marker);border-radius:12px 12px 2px 12px;padding:8px 12px;overflow-wrap:anywhere}
+.wait{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite both}
+.dots i:nth-child(2){animation-delay:.2s}
+.dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.error{border-left:4px solid var(--pen);padding:8px 12px;background:var(--surface);font-size:15px}
+
+/* 결과 */
+.report{background:var(--surface);border:1.5px solid var(--ink);border-radius:12px;padding:16px 14px}
+.report h2{font-family:var(--display);font-size:30px;line-height:1.2;margin:0 0 4px}
+.report .sum{margin:0 0 12px;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+.rows{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--line)}
+.rows li{padding:10px 0;border-bottom:1.5px solid var(--line)}
+.rowhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.rowhead strong{font-weight:400;min-width:0}
+.pill{flex:none;font-family:var(--display);font-size:18px;line-height:1.2;padding:2px 9px;border:1.5px solid var(--line);border-radius:999px}
+.pill.solid{border-color:var(--ok);color:var(--ok)}
+.pill.mid{background:var(--marker);border-color:var(--ink)}
+.pill.weak{border-color:var(--pen);color:var(--pen)}
+.mis{margin:4px 0 0;padding-left:1.1em;font-size:15px;color:var(--muted)}
+.report h3{font-family:var(--display);font-size:22px;margin:16px 0 4px}
+.report .plain{margin:0;padding-left:1.1em;font-size:15px}
+.report .score{font-family:var(--display);font-size:34px;line-height:1.2;margin:0 0 2px;font-variant-numeric:tabular-nums}
+.review{border-top:1.5px solid var(--line);padding:12px 0}
+.review .count{font-size:13px;color:var(--muted);letter-spacing:.04em;margin-bottom:2px}
+.review dl{margin:8px 0 0;display:grid;gap:6px}
+.review dt{font-size:13px;color:var(--muted);letter-spacing:.04em}
+.review dd{margin:0}
+.divider .linkish{margin-top:4px}
+.secondary + .secondary{margin-top:8px}
+.secondary{display:block;width:100%;margin-top:14px;min-height:46px;border:1.5px solid var(--ink);border-radius:10px;background:none;font-size:16px}
+
+/* 아래쪽 받침 */
+#dock{border-top:2px solid var(--ink);background:var(--paper);padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+#askForm{display:flex;gap:8px}
+#askInput{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px}
+#askBtn{flex:none;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--surface);font-size:16px}
+#askBtn:disabled,#askInput:disabled{opacity:.5}
+
+/* 그림 */
+.fig{margin:10px 0;max-width:340px}
+.fig svg{display:block;width:100%;height:auto;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:10px}
+.fig .grid{stroke:var(--line);stroke-width:1}
+.fig .axis{stroke:currentColor;stroke-width:1.2}
+.fig .shape{stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.fig .dash{stroke-dasharray:5 4}
+.fig .curve{stroke:var(--bar);stroke-width:2.2;fill:none}
+.fig .mark{stroke:var(--pen);stroke-width:1.4;fill:none}
+.fig .dot{fill:currentColor}
+.fig text{fill:currentColor;font-size:12px;font-family:var(--body);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.fig .tick{font-size:10px;fill:var(--muted);stroke-width:2px}
+
+/* 문제집 오답 사진 올리기 */
+.upload{background:var(--surface);border:1.5px solid var(--ink);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.upload .fieldnote{margin:0}
+.textin{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px}
+.filebtn{position:relative;display:block;padding:11px 12px;border:1.5px dashed var(--ink);border-radius:8px;background:var(--paper);font-size:16px;line-height:1.4;cursor:pointer;overflow-wrap:anywhere}
+.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.filebtn:focus-within{outline:3px solid var(--pen);outline-offset:2px}
+.filebtn img{display:block;max-width:100%;max-height:180px;margin-top:8px;border-radius:6px}
+.primary.small{min-height:46px;font-size:21px}
+textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:vertical}
+.tocbox{display:flex;flex-direction:column;gap:8px}
+.tocbox .secondary{margin-top:0}
+.confirmrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px}
+.confirmrow .primary{width:auto;flex:1;min-width:10em}
+.cause{display:inline-block;font-family:var(--display);font-size:20px;line-height:1.2;padding:2px 10px;border:1.5px solid var(--pen);color:var(--pen);border-radius:999px;margin-bottom:6px}
+
+/* 점수, 이름, 종합 보고서 */
+#toast{position:absolute;top:54px;right:16px;z-index:5;max-width:80%;padding:6px 12px;border-radius:10px;background:var(--btn-bg);color:var(--btn-fg);font-family:var(--display);font-size:20px;line-height:1.3;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;pointer-events:none}
+#toast.show{opacity:1;transform:none}
+.pts{border-color:var(--ink);color:var(--ink);font-variant-numeric:tabular-nums}
+.kidrow{display:flex;gap:8px;margin-top:8px}
+.kidrow input{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px}
+.kidrow button{flex:none;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--surface);font-size:16px}
+#kidSummary{margin-top:10px}
+.kidline{font-family:var(--display);font-size:22px;line-height:1.3;font-variant-numeric:tabular-nums}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:4px 0 2px}
+.meter i{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
+.page-title{font-family:var(--display);font-size:36px;line-height:1.15;margin:8px 0 12px;text-wrap:balance}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}
+.tile{background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px}
+.tile b{display:block;font-family:var(--display);font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--muted)}
+.chart{margin-top:22px}
+.chart h3{font-family:var(--display);font-size:24px;line-height:1.2;margin:0 0 4px}
+.chart p{margin:4px 0;max-width:34em}
+.bars{display:grid;gap:10px;margin-top:8px}
+.bar-label{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.bar-line{display:flex;align-items:center;gap:10px}
+.bar-track{flex:1;height:10px;background:var(--line);border-radius:0 4px 4px 0;overflow:hidden}
+.bar-track i{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
+.bar-val{flex:none;width:7.5em;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.bar-row.low .bar-track i{opacity:.45}
+.bar-row.low .bar-label::after{content:" · 문제 수 적음";color:var(--muted);font-size:13px}
+.plainlist{margin:6px 0 0;padding-left:1.1em;font-size:15px}
+.plainlist li{margin-bottom:6px}
+.advice{background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+#analytics .secondary{margin-top:18px}
+
+@media (prefers-reduced-motion: reduce){
+  #toast{transition:none}
+  .dots i{animation:none;opacity:.6}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toast" aria-live="polite"></div>
+
+  <header id="top" hidden>
+    <div class="toprow">
+      <div id="topicLabel"></div>
+      <div class="topbtns">
+        <span class="mini pts" id="pointsChip">0점</span>
+        <button type="button" class="mini" id="stopVoiceBtn" hidden>읽기 멈춤</button>
+        <button type="button" class="mini" id="voiceBtn" aria-pressed="false" hidden>소리 켜기</button>
+        <button type="button" class="mini" id="quitBtn">처음으로</button>
+      </div>
+    </div>
+    <ol id="steps" aria-label="개념 진행 상황"></ol>
+  </header>
+
+  <main id="setup">
+    <h1><span>AI 튜터 공책</span></h1>
+    <p class="lede">튜터가 먼저 설명하고, 문제를 내고, 틀린 부분은 다른 방법으로 다시 가르쳐요. 모르는 건 언제든 물어보세요.</p>
+
+    <fieldset>
+      <legend>누가 공부하나요?</legend>
+      <div class="chips" id="kidChips" hidden></div>
+      <div class="kidrow">
+        <input type="text" id="kidName" maxlength="10" autocomplete="off" placeholder="이름이나 별명을 적어요">
+        <button type="button" id="kidAdd">추가</button>
+      </div>
+      <div id="kidSummary"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>몇 학년인가요?</legend>
+      <div class="chips" id="gradeChips"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>어떤 과목인가요?</legend>
+      <div class="chips" id="subjChips"></div>
+      <p class="fieldnote" id="bookNote"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>어떻게 공부할까요?</legend>
+      <div class="chips" id="modeChips">
+        <label><input type="radio" name="mode" id="mode-photo" value="photo" checked><span>문제집 공부</span></label>
+        <label><input type="radio" name="mode" id="mode-learn" value="learn"><span>개념부터 배우기</span></label>
+        <label><input type="radio" name="mode" id="mode-drill" value="drill"><span>유형별 심화 문제</span></label>
+        <label><input type="radio" name="mode" id="mode-exam" value="exam"><span>종합 평가</span></label>
+      </div>
+      <p class="fieldnote" id="modeNote"></p>
+    </fieldset>
+
+    <div id="photoFields">
+      <p class="notice" id="noImages" hidden>이 화면에서는 사진을 보낼 수 없어요. Claude 앱이나 claude.ai에서 이 페이지를 열어 주세요.</p>
+    </div>
+
+    <div id="unitFields" hidden>
+      <fieldset>
+        <legend id="unitLegend">오늘 배울 단원</legend>
+        <div class="chips" id="unitChips"></div>
+        <p class="fieldnote" id="unitNote"></p>
+        <div class="tocbox" id="tbBox">
+          <label class="filebtn" id="tbLabel"><input type="file" id="tbFile" accept="image/*"><span>교과서 차례 사진으로 단원 등록하기</span></label>
+          <textarea class="textin" id="tbText" rows="8" hidden placeholder="한 줄에 단원 이름 하나씩"></textarea>
+          <button type="button" class="secondary" id="tbSave" hidden>이 단원 목록으로 저장</button>
+          <button type="button" class="linkish" id="tbReset" hidden>등록한 단원 목록 지우기</button>
+          <p class="fieldnote" id="tbMsg" role="status"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>배울 내용을 직접 적고 싶다면</legend>
+        <input type="text" id="customTopic" maxlength="60" autocomplete="off" placeholder="예: 전기와 자기, 현재완료, 품사">
+        <p class="fieldnote">여기에 적으면 위에서 고른 단원 대신 이 내용을 배워요.</p>
+      </fieldset>
+    </div>
+
+    <fieldset id="hardField" hidden>
+      <legend>심화 문제의 난이도</legend>
+      <div class="chips" id="hardChips">
+        <label><input type="radio" name="hard" id="hard-1" value="1"><span>보통</span></label>
+        <label><input type="radio" name="hard" id="hard-2" value="2" checked><span>어렵게</span></label>
+        <label><input type="radio" name="hard" id="hard-3" value="3"><span>아주 어렵게</span></label>
+      </div>
+      <p class="fieldnote">어려울수록 문제를 만들고 검산하는 데 더 오래 걸리고, 검산에서 떨어지는 문제도 늘어요.</p>
+    </fieldset>
+
+    <fieldset id="voiceField" hidden>
+      <legend>목소리로도 들을까요?</legend>
+      <label class="check"><input type="checkbox" id="voiceCheck"><span>튜터의 설명과 문제를 소리 내어 읽어 주기</span></label>
+      <p class="fieldnote" id="voiceNote"></p>
+    </fieldset>
+    <p class="fieldnote" id="noVoice" hidden>이 화면에서는 소리를 낼 수 없어요. 컴퓨터의 크롬 브라우저로 claude.ai에서 열면 목소리로 들을 수 있어요.</p>
+
+    <fieldset>
+      <legend>설명도 검산할까요?</legend>
+      <label class="check"><input type="checkbox" id="strictCheck" checked><span>설명을 한 번 더 검토한 뒤에 보여 주기</span></label>
+      <p class="fieldnote">문제는 언제나 검산을 통과한 것만 나오고, 수식과 기호의 표기는 언제나 점검한 뒤에 보여 줘요. 이 칸을 켜면 설명의 내용도 검토를 거쳐서, 설명이 나오기까지 조금 더 걸려요.</p>
+    </fieldset>
+
+    <button type="button" class="primary" id="startBtn">수업 시작</button>
+    <button type="button" class="secondary" id="reportBtn">종합 보고서 보기</button>
+    <p class="fieldnote" id="syncNote"></p>
+    <p class="notice" id="noUnit" hidden>배울 단원을 고르거나, 배울 내용을 직접 적어 주세요.</p>
+    <p class="notice" id="noSample" hidden>이 화면에서는 AI 튜터를 실행할 수 없어요. Claude 앱이나 claude.ai에서 이 페이지를 열어 주세요.</p>
+
+    <section id="history" hidden>
+      <h2>지난 학습</h2>
+      <ul id="historyList"></ul>
+    </section>
+  </main>
+
+  <main id="analytics" hidden>
+    <h1 class="page-title" id="anTitle"></h1>
+    <div class="chips" id="anPeriod">
+      <label><input type="radio" name="period" id="period-all" value="all" checked><span>전체 기간</span></label>
+      <label><input type="radio" name="period" id="period-7" value="7"><span>최근 7일</span></label>
+    </div>
+    <div id="anBody"></div>
+    <button type="button" class="secondary" id="anBack">돌아가기</button>
+  </main>
+
+  <main id="lesson" hidden>
+    <div id="feed" role="log"></div>
+  </main>
+
+  <footer id="dock" hidden>
+    <button type="button" class="primary" id="actionBtn" hidden></button>
+    <form id="askForm">
+      <input type="text" id="askInput" maxlength="300" autocomplete="off" placeholder="모르는 게 있으면 물어보세요">
+      <button type="submit" id="askBtn">질문</button>
+    </form>
+  </footer>
+
+</div>
+
+<script>
+/* 단독 앱 연결부.
+   Claude 앱 안에서는 window.claude 가 이미 있으므로 아무 일도 하지 않는다.
+   밖에서 열리면 같은 모양의 window.claude 를 만들어, 보호자가 넣은 API 키로 Claude API 를 직접 부른다.
+   목소리는 기기의 목소리, 기록은 이 기기의 저장소를 쓴다. */
+(function(){
+"use strict";
+if (window.claude && typeof window.claude.use === "function") return;
+
+const API = "https://api.anthropic.com/v1/messages";
+const K_KEY = "ai-tutor-app-key", K_CFG = "ai-tutor-app-config", K_USE = "ai-tutor-app-usage", K_DATA = "ai-tutor-notebook-v2";
+const DEF = {quick:"claude-haiku-5-5", "default":"claude-sonnet-5-5", complex:"claude-opus-5-5", cap:300};
+const TIER_NAME = {quick:"빠른 작업 (설명, 질문 답)", "default":"문제 출제와 검산", complex:"아주 어려운 문제"};
+const MAX_EDGE = 2000, MAX_B64 = 4500000, MAX_TOKENS = 8000;
+const SYSTEM = [
+  "당신은 한국의 초등학생, 중학생, 고등학생을 가르치는 AI 튜터입니다. 지금 글을 읽는 사람은 미성년 학생입니다.",
+  "교과 학습에 관한 내용만 다룹니다. 학습과 관계없는 요청, 나이에 맞지 않는 내용, 개인정보를 묻는 일에는 응하지 않고 공부 이야기로 부드럽게 돌아갑니다.",
+  "학생이 위험하거나 많이 힘든 상황을 말하면, 부모님이나 선생님처럼 믿을 수 있는 어른에게 바로 이야기하도록 권합니다.",
+  "요청에 적힌 출력 형식과 표기 규칙은 그대로 지킵니다."
+].join("\n");
+
+/* ---------- 저장소 ---------- */
+function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function lsDel(k){ try { localStorage.removeItem(k); } catch (e) {} }
+function lsJSON(k){ try { const v = JSON.parse(lsGet(k) || "null"); return v && typeof v === "object" ? v : null; } catch (e) { return null; } }
+function getKey(){ return String(lsGet(K_KEY) || "").trim(); }
+function cfg(){
+  const c = lsJSON(K_CFG) || {}, o = {};
+  ["quick", "default", "complex"].forEach((t) => { o[t] = typeof c[t] === "string" && c[t].trim() ? c[t].trim() : DEF[t]; });
+  o.cap = Number(c.cap) >= 20 && Number(c.cap) <= 5000 ? Math.round(Number(c.cap)) : DEF.cap;
+  return o;
+}
+function pad(n){ return n < 10 ? "0" + n : String(n); }
+function today(){ const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function usage(){
+  const u = lsJSON(K_USE) || {}, t = today(), m = t.slice(0, 7);
+  if (u.day !== t){ u.day = t; u.calls = 0; u.inTok = 0; u.outTok = 0; }
+  if (u.month !== m){ u.month = m; u.mCalls = 0; u.mIn = 0; u.mOut = 0; }
+  ["calls", "inTok", "outTok", "mCalls", "mIn", "mOut"].forEach((k) => { if (typeof u[k] !== "number") u[k] = 0; });
+  return u;
+}
+function addUsage(i, o){
+  const u = usage();
+  u.calls++; u.mCalls++; u.inTok += i; u.outTok += o; u.mIn += i; u.mOut += o;
+  lsSet(K_USE, JSON.stringify(u));
+  showUsage();
+}
+
+/* ---------- Claude API 부르기 ---------- */
+function fail(code, msg, retry){ const e = {code:code}; if (msg) e.userMessage = msg; if (retry) e.retry = true; return e; }
+function sleep(ms){ return new Promise((r) => setTimeout(r, ms)); }
+function readDataUrl(file){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result || "")); r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+}
+function loadImg(url){
+  return new Promise((res, rej) => {
+    const im = new Image();
+    const timer = setTimeout(() => rej(new Error("timeout")), 8000);
+    im.onload = () => { clearTimeout(timer); res(im); };
+    im.onerror = () => { clearTimeout(timer); rej(new Error("decode")); };
+    im.src = url;
+  });
+}
+/* 사진은 긴 변을 줄인 JPEG으로 바꿔 보낸다. 바꾸지 못하면 원본이 보낼 수 있는 형식일 때만 그대로 보낸다. */
+async function imageBlock(file){
+  let raw = "";
+  try { raw = await readDataUrl(file); } catch (e) { throw {code:"image_rejected"}; }
+  try {
+    const im = await loadImg(raw);
+    const w = im.naturalWidth, h = im.naturalHeight;
+    if (!w || !h) throw new Error("size");
+    const k = Math.min(1, MAX_EDGE / Math.max(w, h));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(im, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/jpeg", 0.86), cut = out.indexOf(",");
+    if (cut < 0 || out.slice(0, cut).indexOf("image/jpeg") < 0 || out.length - cut > MAX_B64) throw new Error("encode");
+    return {type:"image", source:{type:"base64", media_type:"image/jpeg", data:out.slice(cut + 1)}};
+  } catch (e) {
+    const cut = raw.indexOf(","), head = cut > 0 ? raw.slice(0, cut) : "";
+    const m = /^data:(image\/(?:jpeg|png|webp|gif));base64$/.exec(head);
+    if (!m || raw.length - cut > MAX_B64) throw {code:"image_rejected"};
+    return {type:"image", source:{type:"base64", media_type:m[1], data:raw.slice(cut + 1)}};
+  }
+}
+async function post(body, key){
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 240000);
+  let res;
+  try {
+    res = await fetch(API, {
+      method:"POST",
+      headers:{
+        "x-api-key":key,
+        "anthropic-version":"2023-06-01",
+        "content-type":"application/json",
+        "anthropic-dangerous-direct-browser-access":"true"
+      },
+      body:JSON.stringify(body),
+      signal:ctl ? ctl.signal : undefined
+    });
+  } catch (e) {
+    throw fail("network", "인터넷 연결을 확인하고 다시 시도해 주세요.", true);
+  } finally { clearTimeout(timer); }
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok){
+    const msg = String((data && data.error && data.error.message) || "");
+    if (res.status === 401) throw fail("bad_key", "API 키가 맞지 않아요. 보호자 설정에서 키를 다시 넣어 주세요.");
+    if (res.status === 403) throw fail("forbidden", "이 키로는 사용할 수 없어요. 보호자에게 알려 주세요.");
+    if (res.status === 404) throw fail("no_model", "모델 이름이 맞지 않아요. 보호자 설정의 모델 칸을 확인해 주세요.");
+    if (res.status === 413) throw {code:"image_rejected"};
+    if (res.status === 400 && /credit|balance|billing/i.test(msg)) throw fail("no_credit", "API 사용 금액이 다 떨어졌어요. 보호자에게 알려 주세요.");
+    if (res.status === 400 && /image/i.test(msg)) throw {code:"image_rejected"};
+    if (res.status === 429) throw fail("rate_limited", "요청이 잠시 몰렸어요. 조금 뒤에 다시 시도해 주세요.", true);
+    if (res.status >= 500) throw fail("server", "Claude 쪽이 잠시 바빠요. 조금 뒤에 다시 시도해 주세요.", true);
+    throw fail("bad_request", "요청을 보내지 못했어요. 다시 시도해 주세요.");
+  }
+  if (!data) throw fail("server", "응답을 읽지 못했어요. 다시 시도해 주세요.", true);
+  return data;
+}
+async function sample(input, opt){
+  opt = opt || {};
+  const key = getKey();
+  if (!key) throw fail("no_key", "보호자 설정에서 Claude API 키를 먼저 넣어 주세요.");
+  const c = cfg();
+  if (!opt.noCap && usage().calls >= c.cap)
+    throw fail("day_cap", "오늘 쓸 수 있는 횟수를 다 썼어요. 내일 다시 하거나 보호자에게 말해 주세요.");
+  const tier = c[opt.modelTier] ? opt.modelTier : "default";
+  const content = [];
+  const files = opt.images || [];
+  for (let i = 0; i < files.length; i++) content.push(await imageBlock(files[i]));
+  content.push({type:"text", text:String(input)});
+  const body = {model:c[tier], max_tokens:opt.maxTokens || MAX_TOKENS, system:SYSTEM, messages:[{role:"user", content:content}]};
+  let data = null, last = null;
+  for (let attempt = 0; attempt < 3 && !data; attempt++){
+    try { data = await post(body, key); }
+    catch (e) {
+      if (!e || !e.retry) throw e;
+      last = e;
+      if (attempt < 2) await sleep(1500 * (attempt + 1));
+    }
+  }
+  if (!data) throw last;
+  const u = data.usage || {};
+  addUsage(Number(u.input_tokens) || 0, Number(u.output_tokens) || 0);
+  if (data.stop_reason === "refusal") throw {code:"refused"};
+  const text = (Array.isArray(data.content) ? data.content : [])
+    .filter((b) => b && b.type === "text" && typeof b.text === "string").map((b) => b.text).join("");
+  if (!text.trim()) throw {code:"empty_completion"};
+  if (typeof opt.onText === "function"){ try { opt.onText({text:text, delta:text}); } catch (e) {} }
+  return {text:text, truncated:data.stop_reason === "max_tokens", modelTierApplied:tier};
+}
+sample.limits = async () => ({images:{maxCount:4}});
+window.claude = {standalone:true, use:async (name) => (name === "sample" ? sample : null)};
+
+/* ---------- 보호자 설정 ---------- */
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+const byId = (id) => document.getElementById(id);
+const style = el("style");
+style.textContent = [
+  "#parentBox{margin-top:22px}",
+  "#parentPanel{margin-top:12px;padding:14px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface)}",
+  "#parentPanel h2{font-family:var(--display);font-size:22px;margin:18px 0 6px}",
+  "#parentPanel h2:first-child{margin-top:0}",
+  "#parentPanel label{display:block;font-size:15px;margin:10px 0 4px}",
+  "#parentPanel input[type=password],#parentPanel input[type=text],#parentPanel input[type=number]{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-size:16px}",
+  "#parentPanel .prow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}",
+  "#parentPanel .prow button{flex:1;min-width:8em;min-height:44px;border:1.5px solid var(--ink);border-radius:8px;background:none;color:var(--ink);font-size:15px}",
+  "#parentPanel .prow button:disabled{opacity:.45;cursor:default}",
+  "#parentPanel .pmsg{font-size:15px;margin:8px 0 0;white-space:pre-line}",
+  "#parentPanel .filebtn{margin-top:8px}",
+  "#aiNote{font-size:14px;color:var(--muted);margin:6px 0 14px}"
+].join("\n");
+document.head.appendChild(style);
+
+const setup = byId("setup");
+const box = el("section"); box.id = "parentBox";
+const toggle = el("button", "secondary", "보호자 설정"); toggle.type = "button"; toggle.id = "parentToggle";
+toggle.setAttribute("aria-expanded", "false"); toggle.setAttribute("aria-controls", "parentPanel");
+const panel = el("div"); panel.id = "parentPanel"; panel.hidden = true;
+box.append(toggle, panel);
+function openPanel(open){ panel.hidden = !open; toggle.setAttribute("aria-expanded", open ? "true" : "false"); if (open) showUsage(); }
+toggle.addEventListener("click", () => openPanel(panel.hidden));
+
+function field(labelText, id, type, attrs){
+  const lab = el("label", null, labelText); lab.htmlFor = id;
+  const inp = el("input"); inp.type = type; inp.id = id; inp.autocomplete = "off";
+  Object.keys(attrs || {}).forEach((k) => inp.setAttribute(k, attrs[k]));
+  panel.append(lab, inp);
+  return inp;
+}
+function row(){ const r = el("div", "prow"); panel.append(r); return r; }
+function btn(parent, text){ const b = el("button", null, text); b.type = "button"; parent.append(b); return b; }
+function msg(id){ const p = el("p", "pmsg"); p.id = id; p.setAttribute("role", "status"); panel.append(p); return p; }
+
+panel.append(el("h2", null, "Claude 연결"));
+panel.append(el("p", "fieldnote", "이 앱은 보호자의 Claude API 키로 움직여요. 키는 이 기기에만 저장되고 Claude API로 보내는 요청에만 쓰여요. 기록 백업 파일에는 들어가지 않아요."));
+const keyState = msg("keyState");
+const keyIn = field("Claude API 키", "appKey", "password", {placeholder:"sk-ant-…", autocapitalize:"off", spellcheck:"false"});
+const keyRow = row();
+const keySave = btn(keyRow, "키 저장"), keyTest = btn(keyRow, "연결 확인"), keyDel = btn(keyRow, "키 지우기");
+const keyMsg = msg("keyMsg");
+
+panel.append(el("h2", null, "모델과 사용 한도"));
+const modelIn = {};
+["quick", "default", "complex"].forEach((t) => { modelIn[t] = field(TIER_NAME[t], "model-" + t, "text", {autocapitalize:"off", spellcheck:"false"}); });
+const capIn = field("하루에 보낼 수 있는 요청 횟수", "capIn", "number", {min:"20", max:"5000", step:"10", inputmode:"numeric"});
+const cfgRow = row();
+const cfgSave = btn(cfgRow, "설정 저장"), cfgReset = btn(cfgRow, "기본값으로");
+const cfgMsg = msg("cfgMsg");
+const useNote = msg("useNote");
+
+panel.append(el("h2", null, "기록 백업"));
+panel.append(el("p", "fieldnote", "기록은 이 기기에만 있어요. 가끔 내보내 두면 기기를 바꾸거나 자료가 지워져도 되살릴 수 있어요."));
+const bkRow = row();
+const bkOut = btn(bkRow, "기록 내보내기");
+const bkLabel = el("label", "filebtn"), bkIn = el("input");
+bkIn.type = "file"; bkIn.accept = "application/json,.json"; bkIn.id = "bkIn";
+bkLabel.append(el("span", null, "백업 파일에서 기록 가져오기"), bkIn);
+panel.append(bkLabel);
+const bkRow2 = row();
+const bkApply = btn(bkRow2, "가져오기"); bkApply.hidden = true;
+const bkMsg = msg("bkMsg");
+
+panel.append(el("h2", null, "앱으로 설치"));
+const instNote = el("p", "fieldnote", "브라우저 메뉴에서 '홈 화면에 추가'(아이패드는 사파리의 공유 버튼)를 누르면 앱처럼 쓸 수 있어요.");
+panel.append(instNote);
+const instRow = row();
+const instBtn = btn(instRow, "이 기기에 설치"); instBtn.hidden = true;
+
+function showKey(){
+  const k = getKey();
+  keyState.textContent = k ? "키가 등록돼 있어요 (끝 네 글자 " + k.slice(-4) + ")." : "아직 키가 없어요. 처음 한 번, 보호자가 넣어 주세요.";
+  keyDel.disabled = !k; keyTest.disabled = !k;
+}
+function showCfg(){
+  const c = cfg();
+  Object.keys(modelIn).forEach((t) => { modelIn[t].value = c[t]; });
+  capIn.value = String(c.cap);
+}
+function showUsage(){
+  if (!useNote) return;
+  const u = usage(), c = cfg();
+  useNote.textContent = "오늘 요청 " + u.calls + "번 (한도 " + c.cap + "번) · 입력 " + u.inTok.toLocaleString() + " · 출력 " + u.outTok.toLocaleString() + " 토큰\n"
+    + "이번 달 요청 " + u.mCalls + "번 · 입력 " + u.mIn.toLocaleString() + " · 출력 " + u.mOut.toLocaleString() + " 토큰\n정확한 금액은 Claude Console의 사용량 화면에서 확인해요.";
+}
+keySave.addEventListener("click", () => {
+  const v = keyIn.value.trim();
+  if (!v){ keyMsg.textContent = "키를 붙여 넣은 뒤 눌러 주세요."; return; }
+  if (!lsSet(K_KEY, v)){ keyMsg.textContent = "이 기기에 저장하지 못했어요. 사생활 보호 모드라면 꺼 주세요."; return; }
+  keyIn.value = ""; keyMsg.textContent = "저장했어요. '연결 확인'을 눌러 보세요.";
+  showKey(); gateNote(false);
+});
+let delArmed = 0;
+keyDel.addEventListener("click", () => {
+  if (Date.now() - delArmed > 4000){ delArmed = Date.now(); keyMsg.textContent = "한 번 더 누르면 이 기기에서 키를 지워요."; return; }
+  delArmed = 0; lsDel(K_KEY); keyMsg.textContent = "키를 지웠어요."; showKey();
+});
+keyTest.addEventListener("click", async () => {
+  keyTest.disabled = true; keyMsg.textContent = "확인하고 있어요…";
+  const lines = [];
+  for (const t of ["quick", "default", "complex"]){
+    try { await sample("'네'라고만 답해 주세요.", {modelTier:t, noCap:true, maxTokens:16}); lines.push(TIER_NAME[t] + ": 연결됐어요."); }
+    catch (e) {
+      lines.push(TIER_NAME[t] + ": " + ((e && e.userMessage) || "응답을 받지 못했어요."));
+      if (e && (e.code === "bad_key" || e.code === "network" || e.code === "no_credit" || e.code === "forbidden")) break;
+    }
+  }
+  keyMsg.textContent = lines.join("\n");
+  showKey();
+});
+cfgSave.addEventListener("click", () => {
+  const c = {};
+  Object.keys(modelIn).forEach((t) => { c[t] = modelIn[t].value.trim(); });
+  c.cap = Number(capIn.value);
+  lsSet(K_CFG, JSON.stringify(c));
+  showCfg(); showUsage(); cfgMsg.textContent = "저장했어요.";
+});
+cfgReset.addEventListener("click", () => { lsDel(K_CFG); showCfg(); showUsage(); cfgMsg.textContent = "기본값으로 돌렸어요."; });
+
+/* 백업 */
+bkOut.addEventListener("click", async () => {
+  const data = lsJSON(K_DATA);
+  if (!data || !data.main){ bkMsg.textContent = "아직 내보낼 기록이 없어요."; return; }
+  const name = "ai-tutor-backup-" + today() + ".json";
+  const text = JSON.stringify({app:"ai-tutor-notebook", v:1, at:new Date().toISOString(), data:data});
+  try {
+    const file = new File([text], name, {type:"application/json"});
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:"AI 튜터 공책 기록"});
+      bkMsg.textContent = "기록을 내보냈어요."; return;
+    }
+  } catch (e) { if (e && e.name === "AbortError"){ bkMsg.textContent = "내보내기를 그만뒀어요."; return; } }
+  try {
+    const url = URL.createObjectURL(new Blob([text], {type:"application/json"}));
+    const a = el("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    bkMsg.textContent = "기록을 파일로 내려받았어요: " + name;
+  } catch (e) { bkMsg.textContent = "이 기기에서는 파일로 내보낼 수 없어요."; }
+});
+let pendingImport = null;
+bkIn.addEventListener("change", async () => {
+  pendingImport = null; bkApply.hidden = true;
+  const f = bkIn.files && bkIn.files[0];
+  if (!f) return;
+  try {
+    const v = JSON.parse(await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || "")); r.onerror = () => rej(r.error); r.readAsText(f); }));
+    const d = v && v.app === "ai-tutor-notebook" ? v.data : null;
+    if (!d || !d.main || !Array.isArray(d.main.kids)) throw new Error("shape");
+    pendingImport = {main:d.main, logs:d.logs && typeof d.logs === "object" ? d.logs : {}};
+    const names = d.main.kids.map((k) => String(k.name || "")).filter(Boolean).join(", ") || "이름 없음";
+    bkMsg.textContent = "백업한 날: " + String(v.at || "").slice(0, 10) + " · 아이: " + names + "\n가져오면 이 기기의 지금 기록은 이 백업으로 바뀌어요.";
+    bkApply.hidden = false;
+  } catch (e) { bkMsg.textContent = "이 앱의 백업 파일이 아니에요."; }
+});
+bkApply.addEventListener("click", () => {
+  if (!pendingImport) return;
+  if (!lsSet(K_DATA, JSON.stringify(pendingImport))){ bkMsg.textContent = "이 기기에 저장하지 못했어요."; return; }
+  bkMsg.textContent = "가져왔어요. 화면을 다시 열어요.";
+  try { location.reload(); } catch (e) {}
+});
+
+/* 키가 없으면 수업을 시작하지 않고 보호자 설정을 연다 */
+const gate = el("p", "notice", "처음 한 번, 보호자가 아래 '보호자 설정'에 Claude API 키를 넣어 주세요."); gate.id = "noKey"; gate.hidden = true;
+function gateNote(show){ gate.hidden = !show; }
+const startBtn = byId("startBtn");
+if (startBtn) startBtn.addEventListener("click", (e) => {
+  if (getKey()) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  gateNote(true); openPanel(true);
+  try { gate.scrollIntoView({block:"center"}); } catch (err) {}
+});
+
+if (setup){
+  const anchor = byId("history");
+  if (anchor) setup.insertBefore(box, anchor); else setup.append(box);
+  setup.insertBefore(gate, box);
+  const lede = setup.querySelector(".lede");
+  const ai = el("p", null, "설명과 문제는 사람이 아니라 AI(Claude)가 만들어요. 틀릴 수 있으니, 이상하면 '문제가 이상해요'를 누르거나 보호자에게 알려 주세요."); ai.id = "aiNote";
+  if (lede) lede.insertAdjacentElement("afterend", ai);
+}
+const noVoice = byId("noVoice");
+if (noVoice) noVoice.textContent = "이 기기에서는 소리를 낼 수 없어요.";
+showKey(); showCfg(); showUsage();
+if (!getKey()){ gateNote(true); openPanel(true); }
+
+/* 설치, 오프라인 껍데기, 저장소 보호 */
+let deferred = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; instBtn.hidden = false; });
+instBtn.addEventListener("click", async () => {
+  if (!deferred) return;
+  try { deferred.prompt(); await deferred.userChoice; } catch (e) {}
+  deferred = null; instBtn.hidden = true;
+});
+try {
+  if ((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true)
+    instNote.textContent = "앱으로 설치해서 쓰고 있어요.";
+} catch (e) {}
+try { if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+
+window.__app = {sample:sample, cfg:cfg, usage:usage, imageBlock:imageBlock};
+})();
+
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ---------- 설정 ---------- */
+const PASS = 2;        // 연속 정답 몇 번이면 개념 통과
+const MAX_WRONG = 3;   // 한 개념에서 몇 번 틀리면 표시해 두고 넘어감
+const TIER = {plan:"quick", explain:"quick", ask:"quick", question:"default", final:"default",
+              types:"default", hard:"default", verify:"default", strategy:"quick", deep:"complex"};
+const STORE_KEY = "ai-tutor-notebook-v1";
+
+const GRADES = [
+  {id:"초5", name:"초등학교 5학년"}, {id:"초6", name:"초등학교 6학년"},
+  {id:"중1", name:"중학교 1학년"}, {id:"중2", name:"중학교 2학년"}, {id:"중3", name:"중학교 3학년"},
+  {id:"고1", name:"고등학교 1학년"}
+];
+/* 단원 목록의 항목: 문자열(단원 이름), [보이는 이름, 수업에 넘기는 이름], 또는 묶음 {h:묶음 제목, p:큰 단원(있으면 작은 단원 앞에 붙임), u:[항목]} */
+const UNITS = {
+  "초5":[
+    {h:"5학년 1학기", u:["자연수의 혼합 계산","약수와 배수","대응 관계","약분과 통분","분수의 덧셈과 뺄셈","다각형의 둘레와 넓이"]},
+    {h:"5학년 2학기", u:["수의 범위와 어림하기","분수의 곱셈","합동과 대칭","소수의 곱셈","직육면체","평균과 가능성"]}
+  ],
+  "초6":[
+    {h:"6학년 1학기", u:[["분수의 나눗셈","분수의 나눗셈 (6학년 1학기)"],"각기둥과 각뿔",["소수의 나눗셈","소수의 나눗셈 (6학년 1학기)"],"비와 비율","여러 가지 그래프","직육면체의 부피와 겉넓이"]},
+    {h:"6학년 2학기", u:[["분수의 나눗셈","분수의 나눗셈 (6학년 2학기)"],["소수의 나눗셈","소수의 나눗셈 (6학년 2학기)"],"공간과 입체","비례식과 비례배분","원의 넓이","원기둥, 원뿔, 구"]}
+  ],
+  "중1":["소인수분해","정수와 유리수","문자의 사용과 식의 계산","일차방정식","좌표평면과 그래프","정비례와 반비례","기본 도형과 작도","평면도형과 입체도형의 성질","자료의 정리와 해석"],
+  "중2":["유리수와 순환소수","단항식과 다항식의 계산","일차부등식","연립일차방정식","일차함수와 그래프","삼각형과 사각형의 성질","도형의 닮음","피타고라스 정리","경우의 수와 확률"],
+  "중3":["제곱근과 실수","다항식의 곱셈과 인수분해","이차방정식","이차함수와 그래프","삼각비","원의 성질","산포도와 상관관계"],
+  "고1":["다항식의 연산","나머지정리와 인수분해","복소수와 이차방정식","이차방정식과 이차함수","여러 가지 방정식과 부등식","경우의 수","도형의 방정식","집합과 명제","함수"]
+};
+const DEFAULT_UNIT = {"중2":"일차함수와 그래프"};
+/* passage: 지문이 필요한 과목. 지문은 문제집 사진으로만 다루고, 앱은 새 지문과 심화·종합 문제를 만들지 않는다. */
+const SUBJECTS = [
+  {id:"수학"}, {id:"과학"}, {id:"영어"},
+  {id:"국어", passage:true}, {id:"사회", passage:true}, {id:"역사", passage:true}
+];
+/* 출처를 확인한 단원 목록만 넣는다. 나머지는 교과서 차례 사진으로 등록한다. */
+const EN_BASIC = ["be동사 (am, are, is)","일반동사의 현재형","명사의 단수와 복수","인칭대명사와 소유격","지시대명사 (this, that, these, those)",
+  "의문사가 있는 의문문 (what, who, where, when, how)","조동사 can","현재진행형","과거형 (be동사와 일반동사)","미래 표현 (will, be going to)",
+  "명령문과 Let's","There is, There are","전치사 (장소와 시간)","비교급"];
+const UNITS_MORE = {
+  "과학|초5":[
+    {h:"5학년 1학기", u:["지층과 화석","빛의 성질","용해와 용액","우리 몸의 구조와 기능"]},
+    {h:"5학년 2학기 · 1. 혼합물의 분리", p:"혼합물의 분리", u:["혼합물, 혼합물을 분리하면 좋은 점","알갱이의 크기가 다른 고체 혼합물 분리, 골고루 섞이지 않는 액체 혼합물 분리","거름과 증발을 이용한 혼합물 분리, 혼합물 분리 장치의 이용"]},
+    {h:"5학년 2학기 · 2. 날씨와 우리 생활", p:"날씨와 우리 생활", u:["날씨 나타내기, 날씨가 우리 생활에 주는 영향","이슬, 안개, 구름","고기압과 저기압, 바람이 부는 까닭"]},
+    {h:"5학년 2학기 · 3. 열과 우리 생활", p:"열과 우리 생활", u:["온도, 열의 이동","전도, 대류","복사, 열의 이동 방식, 단열"]},
+    {h:"5학년 2학기 · 4. 자원과 에너지", p:"자원과 에너지", u:["자원, 자원을 이용할 수 있는 기간","재생에너지, 자원과 에너지의 효율적인 이용"]}
+  ],
+  "과학|초6":[
+    {h:"6학년 1학기", u:["산과 염기","물체의 운동","식물의 구조와 기능","지구의 운동"]},
+    {h:"6학년 2학기", u:["계절의 변화","물질의 연소","전기의 이용","과학과 나의 진로"]}
+  ],
+  "사회|초5":[
+    {h:"5학년 1학기", u:["우리나라 국토 여행","우리나라 지리 탐구","법과 인권의 보장"]},
+    {h:"5학년 2학기", u:["유적과 유물로 살펴본 옛 사람들의 생활","달라지는 시대, 변화하는 생활 모습","식민 통치와 저항, 전쟁이 바꾼 사회와 생활"]}
+  ],
+  "사회|초6":[
+    {h:"6학년 1학기", u:["평화 통일을 위한 노력, 민주화와 산업화","민주주의와 시민 참여","지구, 대륙 그리고 국가들"]},
+    {h:"6학년 2학기", u:["세계의 자연환경","시장경제와 국가 간 거래","지구촌 사람들"]}
+  ],
+  "역사|초5":[
+    {h:"사회 5학년 2학기의 역사 단원", u:["유적과 유물로 살펴본 옛 사람들의 생활","달라지는 시대, 변화하는 생활 모습","식민 통치와 저항, 전쟁이 바꾼 사회와 생활"]}
+  ],
+  "역사|초6":[
+    {h:"사회 6학년 1학기의 역사 단원", u:["평화 통일을 위한 노력, 민주화와 산업화"]}
+  ],
+  "국어|초5":[
+    {h:"5학년 1학기", u:["짐작하며 대화해요","체험한 일을 써요","매체로 발표해요","대상을 설명해요","의논하며 토의해요","빗대어 표현해요"]},
+    {h:"5학년 2학기", u:["작품에 대한 생각을 나누어요","올바른 문장으로 글을 써요","추론하며 읽어요","표준어와 방언을 알아봐요","의견을 조정하며 문제를 해결해요","작품을 감상해요"]}
+  ],
+  "국어|초6":[
+    {h:"6학년 1학기", u:["성찰하며 읽어요","바르게 고쳐 써요","절차를 지키며 토론해요","비판적으로 읽어요","관용 표현을 이해하고 생각을 표현해요","자신의 글쓰기 과정을 살펴봐요"]},
+    {h:"6학년 2학기", u:["작가의 의도를 파악해요","궁금한 점을 해결해요","보거나 듣고 판단해요","우리말의 아름다움을 느껴요","언어의 특성과 독자를 고려하여 소통해요","시와 이야기로 표현해요"]}
+  ],
+  "영어|초5":[
+    {h:"5학년 1학기 교과서 단원에 맞춘 문법", u:["의문사 where와 be동사 (Where are you from?)","these, those와 명사의 복수형 (What are these?)","조동사 can으로 허락 구하기 (Can I ~?)","의문사 whose와 소유 표현 (Whose ~ is this?)","제안하는 문장 Let's","조동사 will로 미래 말하기 (What will you do?)"]},
+    {h:"초등 기초 문법", u:EN_BASIC}
+  ],
+  "영어|초6":[
+    {h:"초등 기초 문법", u:EN_BASIC}
+  ],
+  "영어|중1":[
+    {h:"Lesson 1 · About You and Me", u:["be동사","일반동사"]},
+    {h:"Lesson 2 · A Delicious World", u:["현재진행형","동명사"]},
+    {h:"Lesson 3 · My Bright Future", u:["과거시제","접속사 when"]},
+    {h:"Lesson 4~5 · Be Safe Everywhere, Enjoying Art", u:["조동사 should","조동사 will","to부정사의 명사적 용법"]},
+    {h:"Lesson 6 · Amazing Korea", u:["감각동사","접속사 because"]},
+    {h:"Lesson 7 · Save Earth, Save Us", u:["5형식 문장","접속사 that"]},
+    {h:"Lesson 8 · Dive into Stories", u:["감탄문","-thing + 형용사"]}
+  ],
+  "영어|중2":[
+    {h:"Lesson 1 · Together with Friends", u:["수여동사","주격 관계대명사"]},
+    {h:"Lesson 2 · The Joy of Helping", u:["현재완료","비교급과 최상급"]},
+    {h:"Lesson 3 · Happy School Days", u:["명사를 꾸며 주는 to부정사","접속사 if"]},
+    {h:"Lesson 4 · Always Stay Healthy", u:["so ~ that 구문","수동태"]},
+    {h:"Lesson 5 · We're All Special", u:["to부정사를 목적격 보어로 쓰는 동사","접속사 that"]},
+    {h:"Lesson 6 · Let's Travel!", u:["지각동사","간접의문문"]},
+    {h:"Lesson 7 · Buy, Sell, Share", u:["사역동사","동등 비교 (as ~ as)"]},
+    {h:"Lesson 8 · Technology All Around Us", u:["가주어 it과 진주어 to부정사","의문사 + to부정사"]}
+  ],
+  "영어|중3":[
+    {h:"3학년 교과서의 문법", u:["현재완료 진행형","관계대명사 what","관계대명사의 계속적 용법","과거완료","이유를 나타내는 접속사 since","if가 이끄는 명사절","조동사가 있는 수동태","가주어 it과 진주어 to부정사","관계부사","the 비교급, the 비교급","분사구문","가정법 과거","so that (목적)"]}
+  ],
+  "사회|중1":["세계화 시대, 지리의 힘","아시아","유럽","아프리카","아메리카","오세아니아와 극지방","인간과 사회생활","다양한 문화의 이해","민주주의와 시민","정치과정과 시민 참여","일상생활과 법","인권과 기본권"]
+};
+/* 단원 목록 아래에 보여 줄 안내 (어떤 책의 무엇을 기준으로 했는지) */
+const UNIT_NOTE = {
+  "수학|초5":"천재교과서 수학(2022 개정)의 단원이에요.", "수학|초6":"천재교과서 수학(2022 개정)의 단원이에요.",
+  "과학|초5":"천재교과서 과학(2022 개정)의 단원이에요. 2학기는 책의 차례에서 옮긴 작은 단원까지 고를 수 있어요.",
+  "과학|초6":"천재교과서 과학(2022 개정)의 큰 단원이에요.",
+  "사회|초5":"천재교과서 사회(2022 개정)의 큰 단원이에요.", "사회|초6":"천재교과서 사회(2022 개정)의 큰 단원이에요.",
+  "역사|초5":"초등학교 역사는 사회 책에 들어 있어요. 사회 책의 역사 단원이에요.", "역사|초6":"초등학교 역사는 사회 책에 들어 있어요. 사회 책의 역사 단원이에요.",
+  "국어|초5":"초등학교 국어는 나라에서 만든 교과서 한 가지만 써요. 그 책의 단원이에요.", "국어|초6":"초등학교 국어는 나라에서 만든 교과서 한 가지만 써요. 그 책의 단원이에요.",
+  "영어|초5":"영어는 교과서 본문 대신 문법으로 공부해요. 첫 묶음은 천재교과서 영어(함순애) 1학기 단원에 맞춘 문법이고, 기초 문법은 교과서 단원이 아니라 초등 영어의 문법 주제예요.",
+  "영어|초6":"영어는 교과서 본문 대신 문법으로 공부해요. 교과서 단원이 아니라 초등 영어의 기초 문법 주제예요.",
+  "영어|중1":"영어는 교과서 본문 대신, 학교 교과서의 단원별 문법으로 공부해요.",
+  "영어|중2":"영어는 교과서 본문 대신, 학교 교과서의 단원별 문법으로 공부해요.",
+  "영어|중3":"영어는 교과서 본문 대신 문법으로 공부해요. 학교 교과서의 예문에서 확인한 문법이라 단원 순서와는 다를 수 있어요."
+};
+/* 2026학년도 학교 교과서 안내에서 옮긴 출판사와 대표 저자 */
+const SCHOOL_BOOKS = {
+  "국어|중1":"동아출판 (남궁민)", "국어|중2":"동아출판 (남궁민)", "국어|중3":"천재교육 (박영목)",
+  "사회|중1":"사회 1, 비상교육 (강창숙)", "사회|중3":"사회 2, 비상교육 (최성길)",
+  "역사|중2":"역사 2, 해냄에듀 (이성호)", "역사|중3":"역사 1, 비상교육 (이병인)",
+  "수학|중1":"동아출판 (강옥기)", "수학|중2":"동아출판 (강옥기)", "수학|중3":"동아출판 (강옥기)",
+  "과학|중1":"미래엔 (김태일)", "과학|중2":"천재교과서 (정대홍)", "과학|중3":"천재교과서 (노태희)",
+  "영어|중1":"엔이능률 (김기택)", "영어|중2":"엔이능률 (김기택)", "영어|중3":"엔이능률 (김성곤)"
+};
+const PASSAGE_RE = /^(국어|사회|역사|한국사|세계사|도덕|통합사회|문학|독서)/;
+function isPassage(topic){ return PASSAGE_RE.test(String(topic || "").trim()); }
+const CIRCLED = ["①","②","③","④","⑤"];
+
+/* ---------- 작은 도구 ---------- */
+const $ = (id) => document.getElementById(id);
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function shuffle(a){
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function clip(s, n){ s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
+function gradeName(id){ const g = GRADES.find((x) => x.id === id); return g ? g.name : id; }
+function loadStore(){
+  try { const v = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); return v && typeof v === "object" ? v : {}; }
+  catch (e) { return {}; }
+}
+function saveStore(v){ try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); } catch (e) {} }
+
+/* ---------- 기록: 이 기기에 바로 저장하고, 될 때는 Claude 계정의 비공개 저장소에도 보관한다 ---------- */
+const STORE2 = "ai-tutor-notebook-v2";
+const LEVEL_STEP = 300;
+const PTS = {base:{"개념":10, "기본":10, "응용":15, "심화":20}, retry:5, combo:5,
+             passConcept:20, passType:20, passType2:10, finish:30, ask:2, askMax:3, streak:10, streakMax:5};
+const Data = {main:null, logs:{}, remote:null, uid:null, pulled:{}, sync:"wait"};
+function blankMain(){
+  return {rev:0, kid:"", kids:[], books:[], tb:{}, subj:"수학", grade:"중2", voice:false, strict:true, history:[],
+          qc:{made:0, dropped:0, expl:0, fixed:0, flags:0, photo:0, photoFail:0, sym:0, symFix:0}};
+}
+function fixMain(m){
+  const b = blankMain();
+  if (!m || typeof m !== "object") return b;
+  Object.keys(b).forEach((k) => { if (m[k] === undefined || m[k] === null) m[k] = b[k]; });
+  if (!Array.isArray(m.kids)) m.kids = [];
+  if (!Array.isArray(m.history)) m.history = [];
+  if (!Array.isArray(m.books)) m.books = [];
+  if (!m.tb || typeof m.tb !== "object" || Array.isArray(m.tb)) m.tb = {};
+  if (!SUBJECTS.some((x) => x.id === m.subj)) m.subj = "수학";
+  if (!m.qc || typeof m.qc !== "object") m.qc = b.qc;
+  Object.keys(b.qc).forEach((k) => { if (typeof m.qc[k] !== "number") m.qc[k] = 0; });
+  return m;
+}
+(function loadLocal(){
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(STORE2) || "null"); } catch (e) {}
+  if (v && v.main){
+    Data.main = fixMain(v.main);
+    Data.logs = v.logs && typeof v.logs === "object" ? v.logs : {};
+    return;
+  }
+  const old = loadStore();
+  Data.main = blankMain();
+  if (UNITS[old.grade]) Data.main.grade = old.grade;
+  Data.main.voice = old.voice === true;
+  if (Array.isArray(old.history)) Data.main.history = old.history.slice(0, 20);
+})();
+function saveLocal(){ try { localStorage.setItem(STORE2, JSON.stringify({main:Data.main, logs:Data.logs})); } catch (e) {} }
+const W = {timer:{}, busy:{}, again:{}};
+function docRef(key){ return Data.remote.doc("data/users/" + Data.uid + "/" + key); }
+function queueWrite(key){
+  if (!Data.remote) return;
+  clearTimeout(W.timer[key]);
+  W.timer[key] = setTimeout(() => flush(key), 1200);
+}
+async function flush(key){
+  if (!Data.remote) return;
+  if (W.busy[key]){ W.again[key] = true; return; }
+  const body = key === "tutor" ? Data.main : Data.logs[key.slice(4)];
+  if (!body) return;
+  W.busy[key] = true;
+  try { await docRef(key).set(JSON.parse(JSON.stringify(body))); }
+  catch (e) {
+    const c = e && e.code;
+    if (c !== "unavailable" && c !== "resource_exhausted"){ Data.remote = null; Data.sync = "local"; syncNote(); }
+  }
+  W.busy[key] = false;
+  if (W.again[key]){ W.again[key] = false; flush(key); }
+}
+function touchMain(){ Data.main.rev = Date.now(); saveLocal(); queueWrite("tutor"); }
+function touchLog(id){ Data.logs[id].rev = Date.now(); saveLocal(); queueWrite("log-" + id); }
+async function pullLog(id){
+  if (!Data.remote || !id || Data.pulled[id]) return;
+  Data.pulled[id] = true;
+  try {
+    const snap = await docRef("log-" + id).get();
+    const r = snap && snap.exists ? snap.data() : null;
+    const mine = Data.logs[id];
+    if (r && Array.isArray(r.a) && (r.rev || 0) > ((mine && mine.rev) || 0)){
+      Data.logs[id] = JSON.parse(JSON.stringify(r)); saveLocal();
+    } else if (mine && mine.rev) queueWrite("log-" + id);
+  } catch (e) { Data.pulled[id] = false; }
+}
+function syncNote(){
+  $("syncNote").textContent = Data.sync === "cloud" ? "기록은 이 기기와 Claude 계정의 비공개 저장소에 함께 보관돼요."
+    : Data.sync === "local" ? "기록은 이 기기에만 보관돼요. 브라우저 자료를 지우면 사라질 수 있어요." : "";
+}
+
+/* ---------- 아이별 이름, 점수, 풀이 기록 ---------- */
+function kid(){ return Data.main.kids.find((k) => k.id === Data.main.kid) || null; }
+function addKid(name){
+  name = String(name || "").trim().slice(0, 10);
+  if (!name) return null;
+  let k = Data.main.kids.find((x) => x.name === name);
+  if (!k){
+    if (Data.main.kids.length >= 6) return null;
+    const n = Data.main.kids.reduce((m, x) => Math.max(m, parseInt(String(x.id).slice(1), 10) || 0), 0) + 1;
+    k = {id:"k" + n, name:name, points:0, streak:0, lastDay:"", done:0};
+    Data.main.kids.push(k);
+  }
+  Data.main.kid = k.id;
+  touchMain();
+  return k;
+}
+function levelOf(p){ return {level:Math.floor(p / LEVEL_STEP) + 1, frac:(p % LEVEL_STEP) / LEVEL_STEP, left:LEVEL_STEP - (p % LEVEL_STEP)}; }
+function dayStr(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+function levelKey(s, dflt){ s = String(s || ""); return s.indexOf("심화") >= 0 ? "심화" : s.indexOf("응용") >= 0 ? "응용" : s.indexOf("기본") >= 0 ? "기본" : dflt; }
+let toastBuf = [], toastTimer = 0, toastHide = 0;
+function toast(msg){
+  toastBuf.push(msg);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    const t = $("toast");
+    t.textContent = toastBuf.join(" · "); toastBuf = [];
+    t.classList.add("show");
+    clearTimeout(toastHide);
+    toastHide = setTimeout(() => t.classList.remove("show"), 2000);
+  }, 30);
+}
+function showPoints(){ const k = kid(); $("pointsChip").textContent = (k ? k.points || 0 : 0) + "점"; }
+function addPoints(n, why, quiet){
+  const k = kid();
+  if (!k || !n) return;
+  const before = levelOf(k.points || 0).level;
+  k.points = (k.points || 0) + n;
+  S.pts.total += n; S.pts.by[why] = (S.pts.by[why] || 0) + n;
+  touchMain(); showPoints();
+  if (!quiet) toast("+" + n + " " + why);
+  const after = levelOf(k.points).level;
+  if (after > before){ toast("레벨 " + after + " 달성!"); say("레벨 " + after + "이 됐어요!", false); }
+}
+/* 맞히면 난이도만큼, 틀렸다가 다시 맞히면 조금 더, 3문제 연속부터는 덤. 틀려도 깎지 않는다. */
+function scoreCorrect(level, retried){
+  addPoints(PTS.base[level] || 10, "정답");
+  if (retried) addPoints(PTS.retry, "다시 도전 성공");
+  S.combo++;
+  if (S.combo >= 3) addPoints(PTS.combo, "연속 정답");
+}
+function finishBonus(){
+  const k = kid();
+  if (!k) return;
+  addPoints(PTS.finish, "끝까지 완주");
+  const today = dayStr(new Date());
+  if (k.lastDay !== today){
+    k.streak = k.lastDay === dayStr(new Date(Date.now() - 864e5)) ? (k.streak || 0) + 1 : 1;
+    k.lastDay = today;
+    addPoints(PTS.streak * Math.min(k.streak, PTS.streakMax), "연속 학습 " + k.streak + "일");
+  }
+  k.done = (k.done || 0) + 1;
+  touchMain();
+}
+function pointsBlock(card){
+  const k = kid();
+  if (!k) return;
+  card.append(el("h3", null, "이번에 얻은 점수"));
+  card.append(el("p", "score", "+" + S.pts.total + "점"));
+  const keys = Object.keys(S.pts.by);
+  if (keys.length) card.append(el("p", "sum", keys.map((x) => x + " " + S.pts.by[x]).join(" · ")));
+  card.append(el("p", "sum", k.name + " · 모은 점수 " + (k.points || 0) + "점 · 레벨 " + levelOf(k.points || 0).level));
+  card.append(el("p", "fieldnote", "푼 문제와 결과는 '" + k.name + "' 이름으로 자동 저장됐어요."));
+}
+/* 푼 문제마다 한 줄씩 남긴다: 단원, 난이도, 문제 길이, 걸린 시간, 정답 여부, 오개념 */
+function record(q, res, mode, unit, level){
+  const k = kid();
+  if (!k || !res) return;
+  const l = Data.logs[k.id] || (Data.logs[k.id] = {rev:0, a:[]});
+  l.a.push({t:Date.now(), g:S.grade, tp:S.topic, m:mode, u:clip(unit || "", 40), lv:level, n:q.len || 0,
+            c:res.correct ? 1 : 0, k:res.dontKnow ? 1 : 0, ms:res.ms || 0, mi:res.mis ? clip(res.mis, 90) : ""});
+  if (l.a.length > 500) l.a.splice(0, l.a.length - 500);
+  touchLog(k.id);
+}
+
+/* ---------- 글과 수식 그리기 (모델이 쓴 글은 항상 텍스트로만 넣는다) ---------- */
+const MATH_RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+/* ---------- 기호 점검: 화면에 내기 전에 수식과 기호 표기를 바로잡고, 못 그리는 수식은 쉬운 글자로 바꾼다 ---------- */
+function splitMath(s){
+  const out = []; let last = 0, m;
+  MATH_RE.lastIndex = 0;
+  while ((m = MATH_RE.exec(s))){
+    if (m.index > last) out.push({m:false, t:s.slice(last, m.index)});
+    out.push({m:true, t:m[1] || m[2] || m[3] || m[4] || "", d:!!(m[1] || m[4])});
+    last = MATH_RE.lastIndex;
+  }
+  if (last < s.length) out.push({m:false, t:s.slice(last)});
+  return out;
+}
+function mapText(s, fn){ return splitMath(s).map((p) => p.m ? (p.d ? "$$" + p.t + "$$" : "$" + p.t + "$") : fn(p.t)).join(""); }
+const TEX_ATOM = "\\\\[A-Za-z]+(?:\\{[^{}$\\n]*\\})*";
+const TEX_CH = "[0-9A-Za-z+\\-=(){}^_|<>.]";
+const BARE_TEX = new RegExp("(?:" + TEX_CH + "+ )*" + TEX_CH + "*" + TEX_ATOM + "(?: ?(?:" + TEX_CH + "|" + TEX_ATOM + "))*", "g");
+function looseDollar(para){ return /\$/.test(splitMath(para).filter((p) => !p.m).map((p) => p.t).join("").replace(/\\\$/g, "")); }
+function fixChunk(text){
+  let s = String(text == null ? "" : text);
+  s = s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&times;/g, "×").replace(/&divide;/g, "÷");
+  s = s.replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\r\n?/g, "\n");
+  s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<sup>([^<]{1,12})<\/sup>/gi, "^{$1}").replace(/<sub>([^<]{1,12})<\/sub>/gi, "_{$1}").replace(/<\/?(?:p|div|span|b|i|u|strong|em)>/gi, "");
+  s = s.replace(/\\n(?![A-Za-z])/g, "\n");
+  s = s.replace(/```[a-z]*\n?/gi, "").replace(/`([^`\n]*)`/g, "$1");
+  s = s.replace(/\*\*/g, "").replace(/^#{1,6}\s+/gm, "").replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, "").replace(/^(\s*)\*\s+/gm, "$1· ");
+  if (s.indexOf("\\begin") < 0) s = s.replace(/\\\\(?=[A-Za-z(\[])/g, "\\");
+  s = mapText(s, (t) => t.replace(/\\([%#&])/g, "$1").replace(/\\[,;!]/g, " ").replace(BARE_TEX, (m) => { const core = m.replace(/[.,\s]+$/, ""); return "$" + core + "$" + m.slice(core.length); }));
+  s = mapText(s, (t) => t.replace(/[0-9A-Za-z)]+[\^_](?:\{[^{}$\n]*\}|-?[0-9A-Za-z]+)/g, (m) => "$" + m + "$"));
+  s = s.split(/\n{2,}/).map((para) => looseDollar(para) ? mapText(para, (t) => t.replace(/\\\$/g, "\u0001").replace(/\$/g, "").replace(/\u0001/g, "\\$")) : para).join("\n\n");
+  return s.trim();
+}
+/* 그림 명령 구간은 건드리지 않는다 */
+function tidy(text){
+  const s = String(text == null ? "" : text), re = /\[그림\][\s\S]*?(?:\[\/그림\]|$)/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(s))){ out += fixChunk(s.slice(last, m.index)) + "\n\n" + m[0] + "\n\n"; last = re.lastIndex; }
+  return (out + fixChunk(s.slice(last))).trim();
+}
+function texToPlain(tex){
+  let s = String(tex);
+  for (let i = 0; i < 3; i++) s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "($1)/($2)");
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "√($1)").replace(/\\(?:text|mathrm|mathbf)\s*\{([^{}]*)\}/g, "$1")
+       .replace(/\\times|\\cdot/g, "×").replace(/\\div/g, "÷").replace(/\\leq?(?![a-z])/g, "≤").replace(/\\geq?(?![a-z])/g, "≥").replace(/\\neq?(?![a-z])/g, "≠")
+       .replace(/\\pm/g, "±").replace(/\\pi/g, "π").replace(/\\angle/g, "∠").replace(/\\triangle/g, "△").replace(/\^\s*\{?\s*\\circ\s*\}?/g, "°")
+       .replace(/\^\s*\{\s*2\s*\}|\^\s*2(?![0-9])/g, "²").replace(/\^\s*\{\s*3\s*\}|\^\s*3(?![0-9])/g, "³")
+       .replace(/\\(?:left|right)/g, "").replace(/\\[A-Za-z]+/g, " ").replace(/[{}\\]/g, "");
+  return s.replace(/\s+/g, " ").trim();
+}
+function mathNode(tex, display){
+  const sp = el("span", "math");
+  try {
+    if (window.katex){
+      window.katex.render(tex.trim(), sp, {throwOnError:true, output:"mathml", displayMode:display, strict:"ignore"});
+      return sp;
+    }
+  } catch (e) {}
+  sp.textContent = texToPlain(tex);
+  return sp;
+}
+/* 제목이나 이름처럼 수식을 그리지 않는 자리에 쓸 글 */
+function plainLabel(text){
+  return splitMath(tidy(text)).map((p) => p.m ? texToPlain(p.t) : p.t).join("").replace(/\$/g, "").replace(/\\[A-Za-z]+/g, " ").replace(/[{}\\]/g, "").replace(/\s+/g, " ").trim();
+}
+function stripEnum(v){ return String(v == null ? "" : v).replace(/^\s*(?:[①②③④⑤]\s*|\(\s*[1-5]\s*\)\s+|[1-5][.)]\s+)/, "").trim(); }
+/* 고쳐도 남는 표기 문제를 찾는다. 빈 목록이면 그대로 보여 줘도 된다. */
+function symbolIssues(text){
+  const raw = String(text == null ? "" : text).replace(/\[그림\][\s\S]*?(?:\[\/그림\]|$)/g, " ");
+  const out = [];
+  if (raw.indexOf(String.fromCharCode(65533)) >= 0) out.push("깨진 글자가 있다");
+  if (raw.split(/\n{2,}/).some(looseDollar)) out.push("$의 짝이 맞지 않는다");
+  splitMath(tidy(raw)).forEach((p) => {
+    if (p.m){
+      const t = p.t.trim();
+      if (!t){ out.push("빈 수식이 있다"); return; }
+      if ((t.replace(/\\text\s*\{[^{}]*\}/g, "").match(/[가-힣]/g) || []).length >= 6) out.push("수식 안에 문장이 들어 있다: " + clip(t, 30));
+      if (window.katex){
+        try { window.katex.renderToString(t, {throwOnError:true, output:"mathml", strict:"ignore"}); }
+        catch (e) { out.push("수식을 그릴 수 없다: " + clip(t, 40)); }
+      }
+    } else {
+      const c = p.t.match(/\\[A-Za-z]{2,}/);
+      if (c) out.push("수식 밖에 명령이 있다: " + c[0]);
+      if (/<\/?[A-Za-z][^>]*>/.test(p.t)) out.push("태그가 있다");
+    }
+  });
+  return out;
+}
+function fillInline(node, s){
+  let last = 0, m;
+  MATH_RE.lastIndex = 0;
+  const put = (t) => {
+    t.split("\n").forEach((ln, i) => {
+      if (i) node.appendChild(document.createElement("br"));
+      if (ln) node.appendChild(document.createTextNode(ln));
+    });
+  };
+  while ((m = MATH_RE.exec(s))){
+    put(s.slice(last, m.index));
+    const tex = m[1] || m[2] || m[3] || m[4];
+    node.appendChild(mathNode(tex, !!(m[1] || m[4])));
+    last = MATH_RE.lastIndex;
+  }
+  put(s.slice(last));
+}
+/* ---------- 그림: 모델은 그림 명령만 쓰고, 그리는 일은 코드가 한다 ---------- */
+function mathFn(src){
+  const s = String(src || "").replace(/\s+/g, "").replace(/^y=/i, "").replace(/\\cdot|\\times|×/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
+  if (!s || s.length > 60) return null;
+  let i = 0;
+  function primary(){
+    const c = s[i];
+    if (c === "("){ i++; const v = expr(); if (s[i] !== ")") throw 0; i++; return v; }
+    if (c === "x" || c === "X"){ i++; return (x) => x; }
+    const f = /^(sqrt|abs)\(/.exec(s.slice(i));
+    if (f){ i += f[0].length; const v = expr(); if (s[i] !== ")") throw 0; i++; return f[1] === "sqrt" ? (x) => Math.sqrt(v(x)) : (x) => Math.abs(v(x)); }
+    const m = /^\d+(\.\d+)?/.exec(s.slice(i));
+    if (!m) throw 0;
+    i += m[0].length;
+    const n = parseFloat(m[0]);
+    return () => n;
+  }
+  function power(){ const b = primary(); if (s[i] === "^"){ i++; const e = factor(); return (x) => Math.pow(b(x), e(x)); } return b; }
+  function factor(){
+    if (s[i] === "-"){ i++; const v = factor(); return (x) => -v(x); }
+    if (s[i] === "+"){ i++; return factor(); }
+    return power();
+  }
+  function term(){
+    let v = factor();
+    for (;;){
+      const c = s[i], l = v;
+      if (c === "*"){ i++; const r = factor(); v = (x) => l(x) * r(x); }
+      else if (c === "/"){ i++; const r = factor(); v = (x) => l(x) / r(x); }
+      else if (c !== undefined && /[0-9xX(sa]/.test(c)){ const r = power(); v = (x) => l(x) * r(x); }
+      else return v;
+    }
+  }
+  function expr(){
+    let v = term();
+    for (;;){
+      const c = s[i], l = v;
+      if (c === "+"){ i++; const r = term(); v = (x) => l(x) + r(x); }
+      else if (c === "-"){ i++; const r = term(); v = (x) => l(x) - r(x); }
+      else return v;
+    }
+  }
+  try { const f = expr(); return i === s.length ? f : null; } catch (e) { return null; }
+}
+function parseFigure(text){
+  const F = {pts:{}, order:[], segs:[], circles:[], angles:[], rights:[], graphs:[], texts:[], win:null, ok:false};
+  const numOf = (t) => { const v = Number(String(t).replace(/[−–]/g, "-")); return isFinite(v) && Math.abs(v) < 1e4 ? v : null; };
+  String(text || "").split("\n").forEach((raw) => {
+    const ln = raw.trim().replace(/^[-•·]\s+/, "");
+    if (!ln) return;
+    const t = ln.split(/\s+/), c = t[0].toUpperCase();
+    if (c === "P" && t.length >= 4){
+      const x = numOf(t[2]), y = numOf(t[3]);
+      if (x != null && y != null && F.order.length < 30){ if (!F.pts[t[1]]) F.order.push(t[1]); F.pts[t[1]] = {x:x, y:y}; }
+    }
+    else if ((c === "S" || c === "D") && t.length >= 3) F.segs.push({a:t[1], b:t[2], label:t.slice(3).join(" ").slice(0, 16), dash:c === "D"});
+    else if (c === "C" && t.length >= 3){ const r = numOf(t[2]); if (r != null && r > 0) F.circles.push({o:t[1], r:r}); }
+    else if (c === "A" && t.length >= 4) F.angles.push({a:t[1], v:t[2], b:t[3], label:t.slice(4).join(" ").slice(0, 12)});
+    else if (c === "R" && t.length >= 4) F.rights.push({a:t[1], v:t[2], b:t[3]});
+    else if (c === "X" && t.length >= 5){
+      const v = t.slice(1, 5).map(numOf);
+      if (v.every((z) => z != null) && v[0] < v[1] && v[2] < v[3]) F.win = {x0:v[0], x1:v[1], y0:v[2], y1:v[3]};
+    }
+    else if (c === "G" && t.length >= 2){
+      const f = mathFn(t.slice(1).join(""));
+      if (f && F.graphs.length < 4) F.graphs.push({f:f});
+    }
+    else if (c === "T" && t.length >= 4){ const x = numOf(t[1]), y = numOf(t[2]); if (x != null && y != null) F.texts.push({x:x, y:y, s:t.slice(3).join(" ").slice(0, 20)}); }
+  });
+  const has = (n) => !!F.pts[n];
+  F.segs = F.segs.filter((s) => has(s.a) && has(s.b)).slice(0, 40);
+  F.circles = F.circles.filter((c) => has(c.o)).slice(0, 6);
+  F.angles = F.angles.filter((a) => has(a.a) && has(a.v) && has(a.b)).slice(0, 8);
+  F.rights = F.rights.filter((a) => has(a.a) && has(a.v) && has(a.b)).slice(0, 8);
+  F.texts = F.texts.slice(0, 10);
+  F.ok = F.segs.length + F.circles.length + F.graphs.length > 0;
+  return F;
+}
+let figSeq = 0;
+function drawFigure(text){
+  const F = parseFigure(text);
+  if (!F.ok) return null;
+  const NS = "http://www.w3.org/2000/svg", W = 320, H = 240, PAD = 28;
+  const mk = (tag, attrs, cls) => { const n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach((k) => n.setAttribute(k, String(attrs[k]))); if (cls) n.setAttribute("class", cls); return n; };
+  const xs = [], ys = [];
+  F.order.forEach((n) => { xs.push(F.pts[n].x); ys.push(F.pts[n].y); });
+  F.circles.forEach((c) => { const o = F.pts[c.o]; xs.push(o.x - c.r, o.x + c.r); ys.push(o.y - c.r, o.y + c.r); });
+  F.texts.forEach((t) => { xs.push(t.x); ys.push(t.y); });
+  const lo = (a, d) => a.length ? Math.min.apply(null, a) : d, hi = (a, d) => a.length ? Math.max.apply(null, a) : d;
+  let win = F.win;
+  const axes = !!win || F.graphs.length > 0;
+  if (!win && axes){
+    const x0 = Math.min(lo(xs, -4), -1) - 1, x1 = Math.max(hi(xs, 4), 1) + 1;
+    let y0 = lo(ys, 0), y1 = hi(ys, 0);
+    F.graphs.forEach((g) => { for (let k = 0; k <= 60; k++){ const y = g.f(x0 + (x1 - x0) * k / 60); if (isFinite(y)){ y0 = Math.min(y0, y); y1 = Math.max(y1, y); } } });
+    const span = x1 - x0;
+    win = {x0:x0, x1:x1, y0:Math.max(Math.min(y0, -1) - 1, -1.5 * span), y1:Math.min(Math.max(y1, 1) + 1, 1.5 * span)};
+  }
+  let bx0, bx1, by0, by1;
+  if (win){ bx0 = win.x0; bx1 = win.x1; by0 = win.y0; by1 = win.y1; }
+  else {
+    bx0 = lo(xs, 0); bx1 = hi(xs, 1); by0 = lo(ys, 0); by1 = hi(ys, 1);
+    if (bx1 - bx0 < 1e-9){ bx0 -= 1; bx1 += 1; }
+    if (by1 - by0 < 1e-9){ by0 -= 1; by1 += 1; }
+  }
+  let sx = (W - 2 * PAD) / (bx1 - bx0), sy = (H - 2 * PAD) / (by1 - by0);
+  if (!axes) sx = sy = Math.min(sx, sy);
+  const ox = (W - (bx1 - bx0) * sx) / 2, oy = (H - (by1 - by0) * sy) / 2;
+  const X = (x) => ox + (x - bx0) * sx, Y = (y) => H - oy - (y - by0) * sy;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const svg = mk("svg", {viewBox:"0 0 " + W + " " + H, role:"img", "aria-label":"그림"});
+  const label = (x, y, s, cls) => { const t = mk("text", {x:r1(x), y:r1(y), "text-anchor":"middle", "dominant-baseline":"middle"}, cls); t.textContent = s; svg.appendChild(t); };
+
+  if (axes){
+    const step = (range) => { const raw = range / 10; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
+    const stx = Math.max(step(bx1 - bx0), 1e-6), sty = Math.max(step(by1 - by0), 1e-6);
+    for (let x = Math.ceil(bx0 / stx) * stx; x <= bx1 + 1e-9; x += stx) svg.appendChild(mk("line", {x1:r1(X(x)), y1:r1(Y(by0)), x2:r1(X(x)), y2:r1(Y(by1))}, "grid"));
+    for (let y = Math.ceil(by0 / sty) * sty; y <= by1 + 1e-9; y += sty) svg.appendChild(mk("line", {x1:r1(X(bx0)), y1:r1(Y(y)), x2:r1(X(bx1)), y2:r1(Y(y))}, "grid"));
+    const ax = Math.min(Math.max(0, bx0), bx1), ay = Math.min(Math.max(0, by0), by1);
+    svg.appendChild(mk("line", {x1:r1(X(bx0)), y1:r1(Y(ay)), x2:r1(X(bx1)), y2:r1(Y(ay))}, "axis"));
+    svg.appendChild(mk("line", {x1:r1(X(ax)), y1:r1(Y(by0)), x2:r1(X(ax)), y2:r1(Y(by1))}, "axis"));
+    const fmt = (v) => String(Math.round(v * 100) / 100);
+    for (let x = Math.ceil(bx0 / stx) * stx; x <= bx1 + 1e-9; x += stx) if (Math.abs(x) > 1e-9) label(X(x), Y(ay) + 11, fmt(x), "tick");
+    for (let y = Math.ceil(by0 / sty) * sty; y <= by1 + 1e-9; y += sty) if (Math.abs(y) > 1e-9) label(X(ax) - 11, Y(y), fmt(y), "tick");
+    label(X(bx1) + 12, Y(ay), "x", "tick"); label(X(ax), Y(by1) - 11, "y", "tick"); label(X(ax) - 9, Y(ay) + 11, "O", "tick");
+    const id = "figclip" + (++figSeq);
+    const cp = mk("clipPath", {id:id}); cp.appendChild(mk("rect", {x:r1(X(bx0)), y:r1(Y(by1)), width:r1((bx1 - bx0) * sx), height:r1((by1 - by0) * sy)})); svg.appendChild(cp);
+    F.graphs.forEach((g) => {
+      let d = "", pen = false;
+      const pad = (by1 - by0);
+      for (let k = 0; k <= 240; k++){
+        const x = bx0 + (bx1 - bx0) * k / 240, y = g.f(x);
+        if (!isFinite(y) || y < by0 - pad || y > by1 + pad){ pen = false; continue; }
+        d += (pen ? "L" : "M") + r1(X(x)) + " " + r1(Y(y)) + " "; pen = true;
+      }
+      if (d) svg.appendChild(mk("path", {d:d.trim(), "clip-path":"url(#" + id + ")"}, "curve"));
+    });
+  }
+  const px = {}; F.order.forEach((n) => { px[n] = {x:X(F.pts[n].x), y:Y(F.pts[n].y)}; });
+  const cen = {x:W / 2, y:H / 2};
+  if (F.order.length){ cen.x = F.order.reduce((a, n) => a + px[n].x, 0) / F.order.length; cen.y = F.order.reduce((a, n) => a + px[n].y, 0) / F.order.length; }
+  const away = (p, d) => { let vx = p.x - cen.x, vy = p.y - cen.y; const L = Math.hypot(vx, vy); if (L < 1e-6){ vx = 0; vy = -1; } else { vx /= L; vy /= L; } return {x:p.x + vx * d, y:p.y + vy * d}; };
+  F.circles.forEach((c) => { const o = px[c.o]; svg.appendChild(mk("ellipse", {cx:r1(o.x), cy:r1(o.y), rx:r1(c.r * sx), ry:r1(c.r * sy)}, "shape")); });
+  F.segs.forEach((s) => {
+    const a = px[s.a], b = px[s.b];
+    svg.appendChild(mk("line", {x1:r1(a.x), y1:r1(a.y), x2:r1(b.x), y2:r1(b.y)}, "shape" + (s.dash ? " dash" : "")));
+    if (s.label){
+      const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2};
+      let nx = -(b.y - a.y), ny = b.x - a.x; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+      if ((m.x - cen.x) * nx + (m.y - cen.y) * ny < 0){ nx = -nx; ny = -ny; }
+      label(m.x + nx * 13, m.y + ny * 13, s.label);
+    }
+  });
+  const dir = (v, p) => { const dx = p.x - v.x, dy = p.y - v.y, L = Math.hypot(dx, dy) || 1; return {x:dx / L, y:dy / L}; };
+  F.rights.forEach((q) => {
+    const v = px[q.v], u1 = dir(v, px[q.a]), u2 = dir(v, px[q.b]), k = 9;
+    svg.appendChild(mk("path", {d:"M" + r1(v.x + u1.x * k) + " " + r1(v.y + u1.y * k) + " L" + r1(v.x + (u1.x + u2.x) * k) + " " + r1(v.y + (u1.y + u2.y) * k) + " L" + r1(v.x + u2.x * k) + " " + r1(v.y + u2.y * k)}, "mark"));
+  });
+  F.angles.forEach((q) => {
+    const v = px[q.v], a = px[q.a], b = px[q.b], rad = 17;
+    const t1 = Math.atan2(a.y - v.y, a.x - v.x), t2 = Math.atan2(b.y - v.y, b.x - v.x);
+    let dt = t2 - t1; while (dt <= -Math.PI) dt += 2 * Math.PI; while (dt > Math.PI) dt -= 2 * Math.PI;
+    svg.appendChild(mk("path", {d:"M" + r1(v.x + rad * Math.cos(t1)) + " " + r1(v.y + rad * Math.sin(t1)) + " A" + rad + " " + rad + " 0 0 " + (dt > 0 ? 1 : 0) + " " + r1(v.x + rad * Math.cos(t2)) + " " + r1(v.y + rad * Math.sin(t2))}, "mark"));
+    if (q.label){ const tm = t1 + dt / 2; label(v.x + (rad + 15) * Math.cos(tm), v.y + (rad + 15) * Math.sin(tm), q.label); }
+  });
+  F.order.forEach((n) => {
+    const p = px[n];
+    svg.appendChild(mk("circle", {cx:r1(p.x), cy:r1(p.y), r:2.6}, "dot"));
+    const q = away(p, 13); label(q.x, q.y, n);
+  });
+  F.texts.forEach((t) => label(X(t.x), Y(t.y), t.s));
+  const box = document.createElement("div"); box.className = "fig"; box.appendChild(svg);
+  return box;
+}
+
+/* 글 안의 [그림] ... [/그림] 사이는 그림 명령으로 보고 그린다. 닫히지 않은 그림은 아직 쓰는 중이므로 숨긴다. */
+function renderRich(target, text){
+  target.textContent = "";
+  const t = tidy(text), re = /\[그림\]([\s\S]*?)\[\/그림\]/g;
+  const paras = (chunk) => chunk.split(/\n{2,}/).forEach((p) => {
+    if (!p.trim()) return;
+    const pe = document.createElement("p");
+    fillInline(pe, p.trim());
+    target.appendChild(pe);
+  });
+  let last = 0, m;
+  while ((m = re.exec(t))){
+    paras(t.slice(last, m.index));
+    const f = drawFigure(m[1]);
+    if (f) target.appendChild(f);
+    last = re.lastIndex;
+  }
+  let rest = t.slice(last);
+  const open = rest.indexOf("[그림]");
+  if (open >= 0) rest = rest.slice(0, open);
+  paras(rest);
+}
+function rich(text){ const d = el("div", "rich"); renderRich(d, text); return d; }
+function inline(text, cls){ const s = el("span", cls); fillInline(s, tidy(text)); return s; }
+
+/* ---------- 모델 답 읽기: @@태그 줄로 나눈 글 ---------- */
+function parseTagged(text){
+  const out = []; let cur = null;
+  String(text || "").split("\n").forEach((raw) => {
+    const m = raw.match(/^\s*@@([A-Z])\s*(.*)$/);
+    if (m){ cur = {tag:m[1], body:m[2] || ""}; out.push(cur); }
+    else if (cur){ cur.body += (cur.body ? "\n" : "") + raw; }
+  });
+  out.forEach((o) => { o.body = o.body.trim(); });
+  return out;
+}
+function norm(s){ return String(s || "").replace(/[\s$]/g, ""); }
+function parseQuestions(text, maxD){
+  maxD = maxD || 3;
+  const qs = []; let q = null;
+  parseTagged(text).forEach((t) => {
+    if (t.tag === "Q"){ q = {q:t.body, s:"", a:"", d:[], type:"", level:""}; qs.push(q); return; }
+    if (!q) return;
+    if (t.tag === "S") q.s = t.body;
+    else if (t.tag === "A") q.a = t.body;
+    else if (t.tag === "F") q.fig = t.body;
+    else if (t.tag === "T") q.type = plainLabel(t.body.split("\n")[0]);
+    else if (t.tag === "L") q.level = t.body.split("\n")[0].trim();
+    else if (t.tag === "D") q.d.push({text:t.body, m:""});
+    else if (t.tag === "M" && q.d.length) q.d[q.d.length - 1].m = t.body;
+  });
+  return qs.map((x) => {
+    x.a = stripEnum(x.a);
+    x.d.forEach((d) => { d.text = stripEnum(d.text); });
+    const key = norm(x.a); const seen = {};
+    x.d = x.d.filter((d) => {
+      const k = norm(d.text);
+      if (!k || k === key || seen[k]) return false;
+      seen[k] = 1; return true;
+    }).slice(0, maxD);
+    return x;
+  }).filter((x) => x.q && x.a && x.d.length >= 2);
+}
+function parseTypes(text){
+  const ts = []; let t = null;
+  parseTagged(text).forEach((g) => {
+    if (g.tag === "T"){ t = {name:plainLabel(g.body.split("\n")[0]), level:"", key:""}; ts.push(t); }
+    else if (!t) return;
+    else if (g.tag === "L") t.level = g.body.split("\n")[0].trim();
+    else if (g.tag === "K") t.key = plainLabel(g.body);
+  });
+  return ts.filter((x) => x.name).slice(0, 8);
+}
+function parseVerify(text){
+  const out = {}; let n = null;
+  parseTagged(text).forEach((t) => {
+    const v = parseInt(t.body, 10);
+    if (t.tag === "N") n = isNaN(v) ? null : v;
+    else if (t.tag === "P" && n != null){ out[n] = isNaN(v) ? 0 : v; n = null; }
+  });
+  return out;
+}
+function parsePlan(text){
+  const cs = []; let c = null;
+  parseTagged(text).forEach((t) => {
+    if (t.tag === "C"){ c = {title:plainLabel(t.body.split("\n")[0]), goal:""}; cs.push(c); }
+    else if (t.tag === "G" && c){ c.goal = plainLabel(t.body); }
+  });
+  return cs.filter((x) => x.title).slice(0, 4);
+}
+
+/* ---------- Claude 부르기 ---------- */
+let sample = null;
+const sampleReady = (async () => {
+  try {
+    if (window.claude && typeof window.claude.use === "function"){
+      sample = await window.claude.use("sample");
+    }
+  } catch (e) { sample = null; }
+  return sample;
+})();
+sampleReady.then((s) => { if (!s) $("noSample").hidden = false; });
+
+async function callText(prompt, opt){
+  if (!sample) throw {code:"unavailable"};
+  const o = {modelTier:opt.tier, cache:false};
+  if (opt.onText) o.onText = (u) => opt.onText(u.text);
+  if (opt.images && opt.images.length) o.images = opt.images;
+  const res = await sample(prompt, o);
+  return res.text;
+}
+function errorCopy(e){
+  const code = e && e.code;
+  if (e && typeof e.userMessage === "string" && e.userMessage) return e.userMessage;
+  if (code === "unavailable") return "이 화면에서는 AI 튜터를 실행할 수 없어요. Claude 앱이나 claude.ai에서 이 페이지를 열어 주세요.";
+  if (code === "not_granted" || code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled")
+    return "이 화면에서 Claude 사용이 허용되지 않았어요. 페이지를 새로 열고, 허용할지 물으면 허용해 주세요.";
+  if (code === "rate_limited") return e.reason === "usage_limit"
+    ? "Claude 사용 한도에 도달했어요. 한도가 풀린 뒤에 다시 시도해 주세요."
+    : "요청이 잠시 몰렸어요. 조금 뒤에 다시 시도해 주세요.";
+  if (code === "session_expired") return "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.";
+  if (code === "image_rejected") return "사진을 읽을 수 없어요. 다른 사진으로 다시 올려 주세요.";
+  if (code === "images_unavailable") return "이 화면에서는 사진을 보낼 수 없어요. Claude 앱이나 claude.ai에서 열어 주세요.";
+  if (code === "bad_format" || code === "refused" || code === "empty_completion") return "내용을 만드는 데 실패했어요. 다시 시도해 주세요.";
+  return "연결이 잠시 끊겼어요. 다시 시도해 주세요.";
+}
+
+/* ---------- 목소리: Claude 목소리가 있으면 그것으로, 없으면 기기의 목소리로 ---------- */
+const Voice = {mode:"none", t:null, on:false};
+function texToSpeech(tex){
+  let s = String(tex);
+  s = s.replace(/\\(left|right|displaystyle|quad|qquad|,|;|!| )/g, " ");
+  s = s.replace(/\\(?:text|mathrm|mathbf)\s*\{([^{}]*)\}/g, " $1 ");
+  for (let i = 0; i < 3; i++) s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, " $2 분의 $1 ");
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, " 루트 $1 ").replace(/\\sqrt\s*([0-9A-Za-z])/g, " 루트 $1 ");
+  s = s.replace(/\\overline\s*\{([^{}]*)\}/g, " 선분 $1 ");
+  s = s.replace(/\^\s*\{?\s*\\circ\s*\}?/g, " 도 ");
+  s = s.replace(/\^\s*\{\s*2\s*\}|\^\s*2(?![0-9])/g, " 의 제곱 ").replace(/\^\s*\{\s*3\s*\}|\^\s*3(?![0-9])/g, " 의 세제곱 ");
+  s = s.replace(/\^\s*\{([^{}]*)\}/g, " 의 $1 제곱 ").replace(/\^\s*([0-9A-Za-z])/g, " 의 $1 제곱 ");
+  s = s.replace(/_\s*\{([^{}]*)\}/g, " $1 ").replace(/_\s*([0-9A-Za-z])/g, " $1 ");
+  s = s.replace(/(^|[=(,<>+*\/]|\\times|\\cdot|\\div|\\leq?|\\geq?|\\neq?)\s*-/g, "$1 마이너스 ");
+  [
+    [/\\times|\\cdot|\*|×/g, " 곱하기 "], [/\\div|÷/g, " 나누기 "], [/\\pm/g, " 플러스 마이너스 "],
+    [/\\leq?(?![a-z])|≤/g, " 작거나 같다 "], [/\\geq?(?![a-z])|≥/g, " 크거나 같다 "], [/\\neq?(?![a-z])|≠/g, " 같지 않다 "],
+    [/\\approx/g, " 약 "], [/\\pi/g, " 파이 "], [/\\angle|∠/g, " 각 "], [/\\triangle|△/g, " 삼각형 "],
+    [/\\%|%/g, " 퍼센트 "], [/\\ldots|\\cdots|\\dots/g, " 등등 "],
+    [/=/g, " 는 "], [/</g, " 작다 "], [/>/g, " 크다 "], [/\+/g, " 더하기 "], [/-|−/g, " 빼기 "], [/\//g, " 나누기 "]
+  ].forEach((m) => { s = s.replace(m[0], m[1]); });
+  s = s.replace(/\\[A-Za-z]+/g, " ").replace(/[{}()\[\]\\|]/g, " ");
+  return s.replace(/\s+/g, " ").trim();
+}
+function speakable(text){
+  return tidy(text).replace(/\[그림\][\s\S]*?(\[\/그림\]|$)/g, " 그림을 봐 주세요. ").replace(MATH_RE, (m, a, b, c, d) => " " + texToSpeech(a || b || c || d || "") + " ")
+    .replace(/\$/g, " ").replace(/\s+/g, " ").trim();
+}
+function koVoice(){
+  try { return (window.speechSynthesis.getVoices() || []).find((v) => /^ko/i.test(v.lang)) || null; }
+  catch (e) { return null; }
+}
+function setSpeaking(b){ $("stopVoiceBtn").hidden = !b; }
+function voiceUI(){
+  const none = Voice.mode === "none";
+  $("voiceBtn").hidden = none;
+  $("voiceBtn").textContent = Voice.on ? "소리 끄기" : "소리 켜기";
+  $("voiceBtn").setAttribute("aria-pressed", Voice.on ? "true" : "false");
+  $("voiceField").hidden = none;
+  $("voiceCheck").checked = Voice.on;
+}
+function stopSpeech(){
+  try {
+    if (Voice.mode === "claude") Voice.t.stop().catch(() => {});
+    else if (Voice.mode === "browser") window.speechSynthesis.cancel();
+  } catch (e) {}
+  setSpeaking(false);
+}
+function voiceGone(){ Voice.mode = "none"; Voice.on = false; setSpeaking(false); voiceUI(); }
+function setVoice(on){
+  Voice.on = !!on && Voice.mode !== "none";
+  Data.main.voice = Voice.on; touchMain();
+  if (!Voice.on) stopSpeech();
+  voiceUI();
+}
+/* fresh: 지금 읽던 것을 끊고 새로 읽는다. 아니면 읽던 것 뒤에 이어 붙인다. */
+function say(text, fresh){
+  if (!Voice.on || Voice.mode === "none") return;
+  const s = clip(speakable(text), 1900);
+  if (!s) return;
+  if (Voice.mode === "claude"){
+    const line = [{text:s, language:"ko"}];
+    let p;
+    try { p = fresh ? Voice.t.speak(line) : Voice.t.add(line); } catch (e) { return; }
+    Promise.resolve(p).catch((e) => {
+      const c = e && e.code;
+      if (c === "not_granted" || c === "unavailable") voiceGone();
+    });
+    return;
+  }
+  try {
+    const syn = window.speechSynthesis;
+    if (fresh) syn.cancel();
+    const u = new window.SpeechSynthesisUtterance(s);
+    u.lang = "ko-KR";
+    const v = koVoice(); if (v) u.voice = v;
+    u.onstart = () => setSpeaking(true);
+    u.onend = u.onerror = () => { setTimeout(() => { if (!syn.speaking && !syn.pending) setSpeaking(false); }, 80); };
+    syn.speak(u);
+  } catch (e) {}
+}
+/* 글이 흘러나오는 동안 문단이 끝날 때마다 그 문단을 읽는다 */
+function makeReader(fresh){
+  let count = 0, first = fresh;
+  return (text, done) => {
+    if (!Voice.on) return;
+    const parts = tidy(text).split(/\n{2,}/).filter((p) => p.trim());
+    const upto = done ? parts.length : parts.length - 1;
+    for (; count < upto; count++){ say(parts[count], first); first = false; }
+  };
+}
+(async () => {
+  let t = null;
+  try { if (window.claude && typeof window.claude.use === "function") t = await window.claude.use("tts"); }
+  catch (e) { t = null; }
+  if (t){
+    Voice.mode = "claude"; Voice.t = t;
+    try {
+      t.onState((e) => {
+        setSpeaking(e.state !== "idle");
+        if (e.reason === "not_granted" || e.reason === "unavailable") voiceGone();
+      });
+    } catch (e) {}
+  } else if ("speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function"){
+    Voice.mode = "browser";
+    try { window.speechSynthesis.getVoices(); } catch (e) {}
+  }
+  Voice.on = Voice.mode !== "none" && Data.main.voice === true;
+  $("voiceNote").textContent = Voice.mode === "claude" ? "Claude의 목소리로 읽어요. 수식은 조금 어색하게 들릴 수 있어요."
+    : Voice.mode === "browser" ? "이 기기에 들어 있는 목소리로 읽어요. 수식은 조금 어색하게 들릴 수 있어요." : "";
+  $("noVoice").hidden = Voice.mode !== "none";
+  voiceUI();
+})();
+
+/* ---------- 상태 ---------- */
+const S = {
+  runId:0, grade:"중2", topic:"", concepts:[], ci:0, phase:"setup", busy:false,
+  pending:null, lastExplain:"", asks:[], qa:[], answered:0, correct:0, flags:0,
+  finalPromise:null, finalQs:[], finalIdx:0, review:false,
+  mode:"learn", types:[], dBatches:[], exam:null, photo:null,
+  pts:{total:0, by:{}}, combo:0, askPts:0
+};
+function newConcept(c){
+  return {title:c.title, goal:c.goal || "", prior:c.prior || [], status:"pending", streak:0, wrong:0, attempts:0,
+          mis:[], explains:[], queue:[], asked:[], batch:null, final:undefined};
+}
+
+/* ---------- 프롬프트 ---------- */
+function rules(){
+  return "너는 한국의 " + gradeName(S.grade) + " 학생을 1:1로 가르치는 튜터다.\n" +
+    "- 한국 교육과정의 용어와 표기를 쓰고, 이 학년까지 배우지 않은 내용은 쓰지 않는다.\n" +
+    "- 이 학년 학생이 이해할 수 있는 쉬운 말로, 다정한 존댓말(해요체)로 쓴다.\n" +
+    "- 수식은 $...$ 안에 LaTeX로 쓴다. 굵은 글씨, 제목, 목록 기호, 표 같은 마크다운은 쓰지 않는다.\n" +
+    "- $는 반드시 짝을 맞춘다. 역슬래시로 시작하는 명령은 $...$ 안에서만 쓰고, 문장과 단위는 $ 밖에 쓴다(예: $3$ cm).\n" +
+    "- 인사말이나 맺음말 없이 바로 내용만 쓴다.\n" +
+    (isPassage(S.topic)
+      ? "- 이 과목에서는 긴 지문을 새로 만들지 않고, 문학 작품이나 교과서의 글을 옮겨 쓰지 않는다.\n" +
+        "- 문제는 지문 없이 풀 수 있는 개념, 용어, 문법 확인 문제로만 만든다. 학생이 올린 문제의 지문은 사진에만 있으므로 그 지문을 다시 읽어야 풀 수 있는 문제는 내지 않는다.\n" +
+        "- 연도, 인물, 지명, 제도 같은 사실은 확실한 것만 쓴다. 확실하지 않은 사실은 설명에도 문제에도 쓰지 않는다.\n"
+      : "");
+}
+const FIG_SPEC =
+  "그림 명령은 한 줄에 하나씩 쓴다.\n" +
+  "P 이름 x y : 점. 예: P A 0 0\n" +
+  "S 이름1 이름2 라벨 : 선분. 라벨은 없어도 된다. 예: S A B 5cm\n" +
+  "D 이름1 이름2 : 점선\n" +
+  "C 중심이름 반지름 : 원. 예: C O 3\n" +
+  "A 이름1 꼭짓점 이름2 라벨 : 각 표시. 예: A B A C 60°\n" +
+  "R 이름1 꼭짓점 이름2 : 직각 표시\n" +
+  "X xmin xmax ymin ymax : 좌표축. 좌표평면 문제에만 쓴다. 예: X -4 4 -3 6\n" +
+  "G 식 : 함수의 그래프. x에 대한 식을 띄어쓰기 없이 *와 ^로 쓴다. 예: G 2*x+1 또는 G x^2-4*x+3\n" +
+  "T x y 글자 : 글자 넣기\n" +
+  "- 선분, 원, 각에 쓰는 이름은 먼저 P로 좌표를 정한 점이어야 한다.\n" +
+  "- 좌표는 문제의 길이와 각도 조건에 맞게 계산해서 정한다. 예: 세 변이 3, 4, 5인 직각삼각형은 P A 0 0, P B 4 0, P C 0 3\n" +
+  "- 구해야 하는 값은 그림에 쓰지 않고 x 같은 문자로 둔다. 라벨에는 $를 쓰지 않는다.\n" +
+  "- 이 명령으로 그릴 수 없는 그림(입체도형, 복잡한 표)이 필요한 내용은 다루지 않는다.\n";
+const FIG_Q = "- 도형, 좌표평면, 함수의 그래프 문제처럼 그림이 있어야 하는 문제는 @@F 항목에 그림 명령을 쓴다. 그림이 필요 없는 문제는 @@F 항목을 쓰지 않는다.\n" + FIG_SPEC;
+const FIG_T = "- 도형이나 그래프를 다룰 때 그림이 도움이 되면, 글 중간에 [그림] 한 줄과 [/그림] 한 줄 사이에 그림 명령을 넣는다. 그림은 한 개만 넣고, 필요 없으면 넣지 않는다.\n" + FIG_SPEC;
+const Q_FORMAT =
+  "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다. 문제 하나의 형식은 다음과 같고, 문제마다 이 형식을 반복한다.\n" +
+  "@@Q\n문제\n@@F\n그림 명령 (그림이 필요한 문제에만 쓰고, 아니면 이 항목을 뺀다)\n@@S\n풀이 (2~3문장)\n@@A\n정답 보기\n@@D\n오답 보기\n@@M\n이 오답을 고르는 학생이 가진 오개념 (한 문장)\n@@D\n오답 보기\n@@M\n오개념\n@@D\n오답 보기\n@@M\n오개념\n";
+const Q_RULES =
+  "- 암기가 아니라 개념을 이해했는지 확인하는 문제를 낸다.\n" +
+  "- 문제마다 먼저 풀이를 쓰고, 그 풀이의 결과를 정답으로 쓴다. 정답은 반드시 하나뿐이어야 한다.\n" +
+  "- 오답 보기 3개는 학생이 실제로 자주 하는 실수에서 나오는 값으로 만들고, 정답과 값이 같으면 안 된다.\n" +
+  "- 보기는 한 줄로 짧게 쓴다. 보기 앞에 번호나 기호(①, 1. 같은 것)를 붙이지 않는다. 번호는 화면에서 붙인다.\n" + FIG_Q;
+
+function qFormat(extra, nD){
+  let f = "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다. 문제 하나의 형식은 다음과 같고, 문제마다 이 형식을 반복한다.\n" +
+    "@@Q\n문제\n" + extra + "@@F\n그림 명령 (그림이 필요한 문제에만 쓰고, 아니면 이 항목을 뺀다)\n@@S\n풀이 (단계별로 3~5문장)\n@@A\n정답 보기\n";
+  for (let i = 0; i < nD; i++) f += "@@D\n오답 보기\n@@M\n이 오답을 고르는 학생이 가진 오개념 (한 문장)\n";
+  return f;
+}
+function hardLevel(){ const h = Data.main.hard; return h === 1 || h === 3 ? h : 2; }
+function hardRules(){
+  const h = hardLevel();
+  return Q_RULES.replace("오답 보기 3개", "오답 보기 4개") +
+    (h === 1 ? "- 시중 문제집의 응용 문제와 학교 시험 수준에 맞춘다.\n"
+      : h === 2 ? "- 시중 심화 문제집의 수준에 맞춘다. 응용 문제는 두 단계 이상, 심화 문제는 서로 다른 개념을 두 개 이상 엮어 세 단계 이상 생각해야 풀리게 한다.\n" +
+        "- 조건을 거꾸로 이용하기, 경우 나누기, 문자로 주어진 값 다루기, 도형과 식을 함께 쓰기 같은 장치를 넣는다. 공식에 숫자만 넣으면 풀리는 문제는 내지 않는다.\n"
+      : "- 시중 최상위권 문제집의 고난도 문제 수준에 맞춘다. 모든 문제가 서로 다른 개념을 두 개 이상 엮어 네 단계 안팎으로 생각해야 풀리게 한다.\n" +
+        "- 조건을 거꾸로 이용하기, 경우 나누기, 문자로 주어진 값 다루기, 도형과 식을 함께 쓰기, 숨은 조건 찾기 같은 장치를 넣는다. 교과서 예제나 기본 유형 문제는 내지 않는다.\n") +
+    "- 어렵게 내되 이 학년 교육과정의 범위는 벗어나지 않는다.\n" +
+    "- 기존 문제집이나 시험의 문제를 옮기지 말고 새로 만든다.\n" +
+    "- 풀이를 끝까지 계산해서 정답을 확인한 뒤에 쓴다. 계산 결과가 깔끔한 수가 되도록 숫자를 고른다.\n";
+}
+function examMix(part){
+  const h = hardLevel();
+  return h === 1 ? (part === 1 ? "기본 2개, 응용 2개, 심화 1개" : "기본 1개, 응용 2개, 심화 2개")
+    : h === 2 ? (part === 1 ? "기본 1개, 응용 2개, 심화 2개" : "응용 2개, 심화 3개")
+    : (part === 1 ? "응용 2개, 심화 3개" : "응용 1개, 심화 4개");
+}
+function typesPrompt(){
+  return rules() + "\n학습할 내용: " + S.topic + "\n" +
+    "이 내용에서 시중 문제집과 학교 시험에 나오는 대표 문제 유형을 빠짐없이 훑을 수 있도록 8개로 묶어 고른다.\n" +
+    "- 기본 개념 확인 문제는 빼고, 응용 유형과 심화 유형을 고른다.\n- 쉬운 유형에서 어려운 유형 순서로 놓는다.\n" +
+    (hardLevel() === 3 ? "- 모두 심화 유형으로 고른다.\n" : hardLevel() === 2 ? "- 심화 유형을 절반 이상으로 한다.\n" : "") +
+    "- 유형의 이름과 풀이 아이디어만 쓴다. 특정 문제집의 문제를 옮기지 않는다.\n" +
+    "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n" +
+    "@@T\n유형 이름 (15자 이내)\n@@L\n응용 또는 심화\n@@K\n이 유형을 푸는 핵심 아이디어 (한 문장)\n(위 세 항목을 유형마다 반복)";
+}
+function drillPrompt(pair, offset){
+  const list = pair.map((t, i) => "유형 " + (offset + i + 1) + ": " + t.name + (t.level ? " [" + t.level + "]" : "") + (t.key ? " (" + t.key + ")" : "")).join("\n");
+  const seen = []; pair.forEach((t) => t.mis.forEach((m) => seen.push(m)));
+  return rules() + "\n학습할 내용: " + S.topic + "\n\n아래 유형마다 5지선다 문제를 2개씩 만든다. " +
+    "두 번째 문제는 첫 번째와 풀이 방법은 같고 숫자와 상황만 다른 쌍둥이 문제다.\n" + list + "\n" + hardRules() +
+    (seen.length ? "- 이 학생에게서 보인 오개념을 확인할 수 있게 한다: " + seen.join(" / ") + "\n" : "") +
+    "\n" + qFormat("@@T\n유형 번호 (위 목록의 번호, 숫자만)\n", 4);
+}
+function examPrompt(part, prev){
+  const types = []; prev.forEach((q) => { if (q.type && types.indexOf(q.type) < 0) types.push(q.type); });
+  return rules() + "\n학습할 내용: " + S.topic + "\n\n이 내용 전체를 평가하는 종합 평가의 5지선다 문제 5개를 만든다.\n" +
+    "- 난이도는 " + examMix(part) + "로 하고 쉬운 것부터 놓는다.\n" +
+    "- 문제마다 서로 다른 유형을 다루고, 여러 개념을 함께 써야 풀리는 문제를 1개 이상 넣는다.\n" + hardRules() +
+    (types.length ? "- 앞에서 이미 낸 유형과 겹치지 않게 한다. 이미 낸 유형: " + types.join(", ") + "\n" : "") +
+    "\n" + qFormat("@@T\n유형 이름 (15자 이내)\n@@L\n기본, 응용, 심화 중 하나\n", 4);
+}
+function verifyPrompt(qs){
+  let p = "너는 문제를 검산하는 사람이다. 아래 선택형 문제를 하나씩 직접 풀어 정답 번호를 고른다.\n" +
+    "- 보기 중에 맞는 답이 없거나 둘 이상이면 0을 쓴다.\n- 문제가 성립하지 않거나 조건이 모자라도 0을 쓴다.\n" +
+    "- 문제에 그림 명령이 붙어 있으면 그 좌표와 식이 문제의 조건과 맞는지도 확인하고, 어긋나면 0을 쓴다. (P 점의 좌표, S 선분, D 점선, C 원과 반지름, A 각, R 직각, X 좌표축, G 그래프의 식, T 글자)\n" +
+    "- 대상 학년: " + gradeName(S.grade) + ". 수식은 $...$ 안의 LaTeX다.\n\n";
+  qs.forEach((q, i) => {
+    p += "[" + (i + 1) + "] " + q.q + "\n" + (q.fig ? "그림 명령:\n" + q.fig + "\n" : "") + q.opts.map((o, j) => "(" + (j + 1) + ") " + o.text).join("\n") + "\n\n";
+  });
+  return p + "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n@@N\n문제 번호\n@@P\n정답 번호\n(위 두 항목을 문제마다 반복)";
+}
+function strategyPrompt(t, q, res){
+  return rules() + "\n학습할 내용: " + S.topic + "\n문제 유형: " + t.name + (t.key ? " (" + t.key + ")" : "") + "\n" +
+    "학생이 방금 이 유형의 문제를 틀렸다.\n문제: " + q.q + "\n정답: " + q.a + "\n" +
+    (res.dontKnow ? "학생은 잘 모르겠다고 답했다.\n" : "학생이 고른 답: " + res.picked + "\n") +
+    (res.mis ? "짐작되는 오개념: " + res.mis + "\n" : "") +
+    "\n이 유형의 문제를 푸는 순서를 단계로 나누어 설명한다.\n- 5문장 이내로 쓴다.\n" +
+    "- 방금 문제의 답을 되풀이하지 말고, 같은 유형의 다른 문제에도 쓸 수 있는 풀이 순서를 알려 준다.\n" +
+    "- 학생을 탓하지 않는다.\n- 질문이나 문제는 내지 않는다.\n- 문단 사이에는 빈 줄을 넣는다.\n" + FIG_T;
+}
+function planPrompt(prior){
+  return rules() +
+    "\n학습할 내용: " + S.topic + "\n" +
+    "이 내용을 처음 배우는 학생에게 가르칠 핵심 개념을 3개 고른다. 내용이 넓으면 가장 기초가 되는 3개만 고른다. " +
+    "앞 개념을 알아야 뒤 개념을 이해할 수 있는 순서로 놓는다.\n" +
+    (prior ? "이 학생이 지난번에 어려워한 점(이를 다룰 수 있게 고른다): " + prior + "\n" : "") +
+    "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n" +
+    "@@C\n개념 이름 (12자 이내)\n@@G\n이 개념을 배운 학생이 할 수 있어야 하는 것 (한 문장)\n" +
+    "(위 두 항목을 개념마다 반복)";
+}
+function explainPrompt(c, ctx){
+  const before = S.concepts.slice(0, S.ci).map((x) => x.title).join(", ");
+  let p = rules() + "\n학습할 내용: " + S.topic + "\n지금 가르칠 개념: " + c.title + (c.goal ? " (" + c.goal + ")" : "") + "\n";
+  if (before && !S.review) p += "학생이 바로 앞에서 배운 개념: " + before + "\n";
+  if (c.prior.length) p += "이 학생이 지난번에 보인 오개념: " + c.prior.join(" / ") + "\n";
+  if (!ctx){
+    p += "\n이 개념을 설명한다.\n- 6문장 이내로 쓴다.\n- 구체적인 예를 하나 반드시 넣는다.\n" +
+         "- 질문이나 문제는 내지 않는다. 문제는 따로 낸다.\n- 문단 사이에는 빈 줄을 넣는다.";
+  } else {
+    p += "\n학생이 방금 이 개념의 문제를 틀렸다.\n문제: " + ctx.q.q + "\n정답: " + ctx.q.a + "\n" +
+         (ctx.dontKnow ? "학생은 잘 모르겠다고 답했다.\n" : "학생이 고른 답: " + ctx.picked + "\n") +
+         (ctx.mis ? "짐작되는 오개념: " + ctx.mis + "\n" : "") +
+         "앞에서 한 설명:\n\"\"\"\n" + clip(c.explains[c.explains.length - 1], 900) + "\n\"\"\"\n" +
+         "\n앞 설명과 다른 방법(다른 예, 머릿속에 그림이 그려지는 비유, 단계를 더 잘게 나누기 등)으로 이 개념을 다시 설명한다.\n" +
+         "- 위 오개념을 바로잡는 데 집중한다.\n- 5문장 이내로 쓴다.\n- 학생을 탓하지 않는다.\n" +
+         "- 방금 문제의 풀이를 되풀이하지 말고 개념을 설명한다.\n- 질문이나 문제는 내지 않는다.\n- 문단 사이에는 빈 줄을 넣는다.";
+  }
+  return p + "\n" + FIG_T;
+}
+function questionPrompt(c){
+  const seen = c.mis.concat(c.prior);
+  return rules() + "\n학습할 내용: " + S.topic + "\n개념: " + c.title + (c.goal ? " (" + c.goal + ")" : "") + "\n\n" +
+    (c.seed ? "학생이 문제집에서 틀린 문제는 아래와 같다. 이 문제와 풀이 방법이 같은 유형으로, 숫자와 상황을 바꿔서 새로 만든다. 이 문제를 그대로 옮기지 않는다.\n\"\"\"\n" + clip(c.seed, 700) + "\n\"\"\"\n" : "") +
+    "이 개념을 이해했는지 확인하는 4지선다 문제를 3개 만든다.\n" +
+    (c.seed ? "- 세 문제 모두 학생이 틀린 문제와 같은 난이도(" + ((c.item && c.item.D) || "응용") + ")로 낸다.\n"
+            : "- 첫 문제는 개념을 바로 적용하는 기본 문제로, 뒤로 갈수록 조금씩 어렵게 낸다.\n") + Q_RULES +
+    (c.asked.length ? "- 이미 낸 문제와 숫자나 상황이 겹치지 않게 한다. 이미 낸 문제: " + c.asked.map((x) => clip(x, 120)).join(" | ") + "\n" : "") +
+    (seen.length ? "- 이 학생에게서 보인 오개념을 확인하는 문제를 포함한다: " + seen.join(" / ") + "\n" : "") +
+    "\n" + Q_FORMAT;
+}
+function finalPrompt(){
+  const list = S.concepts.map((c, i) => (i + 1) + ". " + c.title + (c.goal ? " (" + c.goal + ")" : "")).join("\n");
+  const used = [];
+  S.concepts.forEach((c) => { c.asked.forEach((x) => used.push(clip(x, 100))); c.queue.forEach((x) => used.push(clip(x.q, 100))); });
+  return rules() + "\n학습할 내용: " + S.topic + "\n학생이 방금 아래 개념을 차례로 배웠다.\n" + list + "\n\n" +
+    "배운 내용을 마지막으로 확인하는 4지선다 문제를 개념마다 1개씩, 위 순서대로 모두 " + S.concepts.length + "개 만든다.\n" + Q_RULES +
+    (used.length ? "- 학습 중에 낸 문제와 숫자나 상황이 달라야 한다. 학습 중에 낸 문제: " + used.join(" | ") + "\n" : "") +
+    "\n" + qFormat("@@T\n개념 번호 (위 목록의 번호, 숫자만)\n", 3);
+}
+function askPrompt(text){
+  const c = currentItem();
+  let p = rules() + "\n학습할 내용: " + S.topic + "\n";
+  if (c) p += (S.mode === "drill" ? "지금 연습하는 문제 유형: " + c.name : "지금 배우는 개념: " + c.title) + "\n";
+  if (c && c.seed) p += "학생이 문제집에서 틀린 문제: " + clip(c.seed, 600) + "\n";
+  if (S.lastExplain) p += "방금 한 설명:\n\"\"\"\n" + clip(S.lastExplain, 900) + "\n\"\"\"\n";
+  if (S.pending) p += "학생은 지금 이 문제를 풀고 있다: " + S.pending.q + "\n" +
+    "이 문제의 정답이나, 정답을 바로 알 수 있는 계산 결과는 알려주지 않는다. 개념 설명이나 첫걸음 힌트만 준다.\n";
+  S.qa.slice(-2).forEach((x) => { p += "앞서 학생이 한 질문: " + clip(x.q, 200) + "\n그때 한 답: " + clip(x.a, 300) + "\n"; });
+  p += "\n학생의 질문: " + text + "\n\n4문장 이내로 답한다. 수업 내용과 관계없는 질문이면 한 문장으로 짧게 답하고 수업으로 돌아가자고 말한다.\n" + FIG_T;
+  return p;
+}
+
+/* ---------- 화면 조각 ---------- */
+const feed = $("feed"), actionBtn = $("actionBtn"), askInput = $("askInput"), askBtn = $("askBtn");
+let actionHandler = null;
+
+function addCard(cls, quiet){
+  const c = el("section", "card " + cls);
+  feed.appendChild(c);
+  if (!quiet) requestAnimationFrame(() => { c.scrollIntoView({block:"start", behavior: reduceMotion ? "auto" : "smooth"}); });
+  return c;
+}
+function thinking(text){
+  const w = el("div", "wait");
+  const d = el("span", "dots"); d.append(el("i"), el("i"), el("i"));
+  w.append(d, el("span", null, text));
+  return w;
+}
+function setAction(label, handler){
+  actionHandler = handler || null;
+  actionBtn.hidden = !label;
+  if (label) actionBtn.textContent = label;
+  actionBtn.disabled = S.busy;
+}
+function askAllowed(){ return S.phase === "explain" || S.phase === "quiz"; }
+function refreshControls(){
+  actionBtn.disabled = S.busy;
+  const ok = askAllowed() && !S.busy;
+  askInput.disabled = !ok; askBtn.disabled = !ok;
+  askInput.placeholder = S.phase === "final" ? "마지막 확인 문제는 혼자 풀어요"
+    : S.phase === "exam" ? "평가 문제는 혼자 풀어요"
+    : S.phase === "upload" ? "사진을 올린 뒤에 질문할 수 있어요"
+    : S.phase === "report" ? "수업이 끝났어요" : "모르는 게 있으면 물어보세요";
+}
+function setBusy(b){ S.busy = b; refreshControls(); }
+function setPhase(p){ S.phase = p; refreshControls(); }
+function showError(e, retry){
+  const c = addCard("error");
+  c.textContent = errorCopy(e);
+  S.busy = false;
+  setAction("다시 시도", () => { c.remove(); retry(); });
+  refreshControls();
+}
+function currentItem(){ return S.mode === "drill" ? S.types[S.ci] : S.mode === "exam" || S.phase === "upload" ? null : S.concepts[S.ci]; }
+function renderSteps(){
+  const ol = $("steps"); ol.textContent = "";
+  const items = S.mode === "drill" ? S.types : S.mode === "exam" ? [] : S.concepts;
+  ol.hidden = !items.length;
+  items.forEach((c, i) => {
+    const st = c.status;
+    const li = el("li", st === "current" || st === "mastered" || st === "weak" ? st : "");
+    li.textContent = st === "mastered" ? "○" : st === "weak" ? "／" : st === "skipped" ? "–" : String(i + 1);
+    li.setAttribute("aria-label", (c.title || c.name) + ": " +
+      (st === "mastered" ? "통과" : st === "weak" ? "다시 볼 것" : st === "current" ? "하는 중" : st === "skipped" ? "건너뜀" : "아직"));
+    ol.appendChild(li);
+  });
+}
+
+/* ---------- 수업 흐름 (순서는 코드가 정하고, 내용만 Claude가 쓴다) ---------- */
+function openLesson(cfg, mode){
+  S.runId++;
+  S.mode = mode; S.grade = cfg.grade; S.topic = cfg.topic; S.concepts = []; S.ci = 0; S.busy = false;
+  S.pending = null; S.lastExplain = ""; S.asks = []; S.qa = []; S.answered = 0; S.correct = 0; S.flags = 0;
+  S.finalPromise = null; S.finalQs = []; S.finalIdx = 0; S.review = false;
+  S.types = []; S.dBatches = []; S.exam = null;
+  S.pts = {total:0, by:{}}; S.combo = 0; S.askPts = 0; showPoints();
+  feed.textContent = "";
+  $("setup").hidden = true; $("analytics").hidden = true; $("lesson").hidden = false; $("top").hidden = false; $("dock").hidden = false;
+  $("topicLabel").textContent = gradeName(S.grade) + " · " + S.topic +
+    (mode === "drill" ? " · 유형별 심화" : mode === "exam" ? " · 종합 평가" : cfg.preset ? " (다시 배우기)" : "");
+  S.photo = null;
+  setAction(null); setPhase("plan"); renderSteps();
+}
+function startLesson(cfg){
+  openLesson(cfg, "learn");
+  S.review = !!cfg.preset;
+  if (cfg.preset){
+    S.concepts = cfg.preset.map(newConcept);
+    beginConcept(0);
+  } else {
+    makePlan(cfg.prior || "");
+  }
+}
+async function makePlan(prior){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("오늘 배울 순서를 정하고 있어요"));
+  try {
+    const text = await callText(planPrompt(prior), {tier:TIER.plan});
+    if (run !== S.runId) return;
+    const cs = parsePlan(text);
+    if (!cs.length) throw {code:"bad_format"};
+    wait.remove();
+    S.concepts = cs.map(newConcept);
+    setBusy(false);
+    beginConcept(0);
+  } catch (e) {
+    if (run !== S.runId) return;
+    wait.remove();
+    showError(e, () => makePlan(prior));
+  }
+}
+function beginConcept(i){
+  S.ci = i;
+  const c = S.concepts[i];
+  c.status = "current"; renderSteps();
+  const d = addCard("divider");
+  d.append(el("div", "count", "개념 " + (i + 1) + " / " + S.concepts.length));
+  const h = el("h2"); h.append(el("span", null, c.title)); d.append(h);
+  if (c.goal) d.append(el("p", "goal", c.goal));
+  say("개념 " + (i + 1) + ". " + c.title + ".", true);
+  const b = ensureBatch(c);
+  if (i === S.concepts.length - 1) b.then(() => { prefetchFinal(); }, () => {});
+  explain(c, null, true);
+}
+function ensureBatch(c){
+  if (c.batch) return c.batch;
+  const run = S.runId;
+  const p = makeVerified(questionPrompt(c), 3).then((qs) => {
+    if (c.batch === p) c.batch = null;
+    if (!qs.length) throw {code:"bad_format"};
+    if (run === S.runId) qs.forEach((q) => c.queue.push(q));
+    return true;
+  }, (err) => { if (c.batch === p) c.batch = null; throw err; });
+  p.catch(() => {});
+  c.batch = p;
+  return p;
+}
+async function explain(c, ctx, quiet){
+  const run = S.runId;
+  setPhase("explain"); setAction(null); setBusy(true);
+  const card = addCard("tutor", quiet || !!ctx);
+  const body = el("div", "rich");
+  const wait = thinking((ctx ? "다른 방법으로 설명을 준비하고" : "설명을 준비하고") + (Data.main.strict === false ? " 있어요" : " 검토하고 있어요"));
+  card.append(el("div", "who", ctx ? "다른 방법으로 다시 설명할게요" : "튜터의 설명"), wait, body);
+  const read = makeReader(false);
+  try {
+    const text = await tutorText(explainPrompt(c, ctx), TIER.explain, (t) => {
+      if (run !== S.runId) return;
+      wait.remove(); renderRich(body, t); read(t, false);
+    });
+    if (run !== S.runId) return;
+    wait.remove(); renderRich(body, text); read(text, true);
+    c.explains.push(text); S.lastExplain = text;
+    setBusy(false);
+    setAction(ctx ? "다시 풀어 볼게요" : "이해했어요, 문제 풀게요", () => nextQuestion(c));
+  } catch (e) {
+    if (run !== S.runId) return;
+    card.remove();
+    showError(e, () => explain(c, ctx, quiet));
+  }
+}
+async function nextQuestion(c){
+  const run = S.runId;
+  setPhase("quiz"); setAction(null);
+  if (!c.queue.length){
+    setBusy(true);
+    const wait = addCard("wait"); wait.append(thinking("문제를 만들고 검산하고 있어요"));
+    try { await ensureBatch(c); }
+    catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, () => nextQuestion(c)); return; }
+    if (run !== S.runId) return;
+    wait.remove(); setBusy(false);
+    if (!c.queue.length){ showError({code:"bad_format"}, () => nextQuestion(c)); return; }
+  }
+  const q = c.queue.shift();
+  c.asked.push(q.q);
+  showQuestion(q, "확인 문제 " + c.asked.length, (res) => afterAnswer(c, q, res), () => nextQuestion(c));
+}
+function optsOf(q){
+  if (!q.opts) q.opts = shuffle([{text:q.a, right:true}].concat(q.d.map((d) => ({text:d.text, m:d.m, right:false}))));
+  return q.opts;
+}
+function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
+  S.pending = q;
+  const card = addCard("question");
+  card.append(el("div", "who", label), rich(q.q));
+  if (q.fig){ const fg = drawFigure(q.fig); if (fg) card.append(fg); }
+  const opts = optsOf(q);
+  const shownAt = Date.now();
+  if (!q.len) q.len = speakable(q.q).length;
+  say(label + ". " + q.q + "\n" + opts.map((o, i) => (i + 1) + "번, " + o.text + ".").join(" "), !keepSpeech);
+  const box = el("div", "choices");
+  const buttons = [];
+  const foot = el("div", "qfoot");
+  const send = el("button", "primary submit", "번호를 골라 주세요"); send.type = "button"; send.disabled = true;
+  const idk = el("button", "linkish", "잘 모르겠어요"); idk.type = "button";
+  const flag = el("button", "linkish", "문제가 이상해요 (건너뛰기)"); flag.type = "button";
+  const FLAG_TEXT = flag.textContent;
+  let sel = null, flagArmed = 0;   /* sel: 고른 보기의 순서. -1은 "잘 모르겠어요" */
+  function lock(){
+    buttons.forEach((b) => { b.disabled = true; });
+    idk.disabled = true; flag.disabled = true; send.disabled = true; send.hidden = true; S.pending = null;
+  }
+  function choose(i){
+    if (S.busy) return;
+    sel = i;
+    buttons.forEach((b, k) => { b.classList.toggle("picked", k === sel); b.setAttribute("aria-pressed", k === sel ? "true" : "false"); });
+    idk.classList.toggle("picked", sel === -1); idk.setAttribute("aria-pressed", sel === -1 ? "true" : "false");
+    send.disabled = false;
+    send.textContent = sel === -1 ? "'잘 모르겠어요'로 제출" : (sel + 1) + "번으로 제출";
+  }
+  opts.forEach((o, i) => {
+    const b = el("button", "choice"); b.type = "button"; b.setAttribute("aria-pressed", "false");
+    b.append(el("span", "no", CIRCLED[i] || String(i + 1)), inline(o.text, "txt"));
+    b.addEventListener("click", () => choose(i));
+    buttons.push(b); box.appendChild(b);
+  });
+  idk.setAttribute("aria-pressed", "false");
+  idk.addEventListener("click", () => choose(-1));
+  send.addEventListener("click", () => {
+    if (S.busy || sel === null) return;
+    const ms = Date.now() - shownAt, ri = opts.findIndex((x) => x.right);
+    lock();
+    if (sel === -1){
+      if (!silent && buttons[ri]) buttons[ri].classList.add("right");
+      onAnswer({correct:false, picked:"", mis:"", dontKnow:true, ms:ms});
+      return;
+    }
+    const o = opts[sel], b = buttons[sel];
+    if (!silent){
+      b.classList.remove("picked");
+      b.classList.add(o.right ? "right" : "wrong");
+      if (!o.right && buttons[ri]) buttons[ri].classList.add("right");
+    }
+    onAnswer({correct:o.right, picked:o.text, mis:o.m || "", dontKnow:false, ms:ms});
+  });
+  flag.addEventListener("click", () => {
+    if (S.busy) return;
+    if (Date.now() - flagArmed > 4000){
+      flagArmed = Date.now(); flag.textContent = "한 번 더 누르면 건너뛰어요";
+      setTimeout(() => { if (!flag.disabled && Date.now() - flagArmed >= 3900) flag.textContent = FLAG_TEXT; }, 4000);
+      return;
+    }
+    lock(); S.flags++; Data.main.qc.flags++; touchMain();
+    foot.textContent = "건너뛴 문제예요.";
+    onSkip();
+  });
+  foot.append(idk, flag);
+  card.append(box, send, foot);
+}
+function feedbackCard(q, res){
+  const fb = addCard("feedback " + (res.correct ? "good" : "bad"));
+  fb.append(el("div", "mark", res.correct ? "○ 정답이에요!" : (res.dontKnow ? "／ 괜찮아요, 같이 다시 봐요" : "／ 아쉬워요")));
+  const dl = el("dl");
+  function row(t, node){ const dd = el("dd"); dd.append(node); dl.append(el("dt", null, t), dd); }
+  if (!res.correct) row("정답", inline(q.a));
+  if (!res.correct && res.mis) row("왜 헷갈렸을까요", inline(res.mis));
+  if (q.s) row("풀이", rich(q.s));
+  fb.append(dl);
+  say(res.correct ? "정답이에요!"
+    : (res.dontKnow ? "괜찮아요, 같이 다시 봐요." : "아쉬워요.") + " 정답은 " + q.a + " 이에요." + (res.mis ? " " + res.mis : ""), true);
+  return fb;
+}
+function note(card, text){ card.append(el("p", "note", text)); say(text, false); }
+function afterAnswer(c, q, res){
+  c.attempts++; S.answered++;
+  const photo = S.mode === "photo";
+  record(q, res, photo ? "p" : "l", c.title, "개념");
+  const fb = feedbackCard(q, res);
+  const last = S.ci === S.concepts.length - 1;
+  const nextLabel = photo ? "다른 오답 올리기" : last ? "마지막 확인 문제로" : "다음 개념으로";
+  if (res.correct){
+    S.correct++; c.streak++;
+    scoreCorrect("개념", c.again === true); c.again = false;
+    if (c.streak >= PASS){
+      c.status = "mastered"; renderSteps();
+      addPoints(PTS.passConcept, photo ? "오답 극복" : "개념 통과");
+      note(fb, photo ? "이 오답은 극복했어요." : "이 개념은 통과했어요.");
+      photoItemDone(c, fb, "극복");
+      setAction(nextLabel, advance);
+    } else {
+      note(fb, "한 문제만 더 맞히면 통과예요.");
+      if (!c.queue.length) ensureBatch(c);
+      setAction("다음 문제", () => nextQuestion(c));
+    }
+    return;
+  }
+  c.streak = 0; c.wrong++; S.combo = 0; c.again = true;
+  const mis = res.dontKnow ? "" : res.mis;
+  if (mis && c.mis.indexOf(mis) < 0) c.mis.push(mis);
+  if (c.wrong >= MAX_WRONG){
+    c.status = "weak"; renderSteps();
+    note(fb, photo ? "이 개념은 표시해 둘게요. 다음에 다시 연습해요." : "이 개념은 표시해 둘게요. 마지막에 한 번 더 확인해요.");
+    photoItemDone(c, fb, "다시 연습");
+    setAction(nextLabel, advance);
+    return;
+  }
+  if (!c.queue.length) ensureBatch(c);
+  explain(c, {q:q, picked:res.picked, mis:mis, dontKnow:res.dontKnow});
+}
+function advance(){
+  if (S.mode === "photo"){ photoAsk(false); return; }
+  if (S.ci + 1 < S.concepts.length) beginConcept(S.ci + 1);
+  else startFinal();
+}
+function prefetchFinal(){
+  if (S.finalPromise) return S.finalPromise;
+  const run = S.runId;
+  const p = makeVerified(finalPrompt(), 3).then((qs) => {
+    const seen = {};
+    qs = qs.filter((q) => { const k = parseInt(q.type, 10) || 0; if (k && seen[k]) return false; seen[k] = 1; return true; });
+    if (!qs.length) throw {code:"bad_format"};
+    return qs;
+  });
+  p.catch(() => { if (run === S.runId && S.finalPromise === p) S.finalPromise = null; });
+  S.finalPromise = p;
+  return p;
+}
+function startFinal(){
+  setPhase("final"); setAction(null);
+  const d = addCard("divider");
+  d.append(el("div", "count", "마무리"));
+  const h = el("h2"); h.append(el("span", null, "마지막 확인")); d.append(h);
+  d.append(el("p", "goal", "개념마다 한 문제씩 풀어요. 이번에는 설명 없이 혼자 풀어 봐요."));
+  say("마지막 확인이에요. 개념마다 한 문제씩, 이번에는 혼자 풀어 봐요.", true);
+  loadFinal();
+}
+async function loadFinal(){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait", true); wait.append(thinking("마지막 문제를 준비하고 있어요"));
+  try {
+    const qs = await prefetchFinal();
+    if (run !== S.runId) return;
+    wait.remove(); setBusy(false);
+    S.finalQs = qs; S.finalIdx = 0;
+    finalNext();
+  } catch (e) {
+    if (run !== S.runId) return;
+    wait.remove();
+    showError(e, loadFinal);
+  }
+}
+function finalNext(){
+  setAction(null);
+  const i = S.finalIdx, n = S.finalQs.length;
+  if (i >= n){ showReport(); return; }
+  const q = S.finalQs[i], c = S.concepts[parseInt(q.type, 10) - 1] || S.concepts[i];
+  const go = () => { S.finalIdx++; finalNext(); };
+  showQuestion(q, "마지막 확인 " + (i + 1) + " / " + n, (res) => {
+    S.answered++; if (res.correct) S.correct++;
+    record(q, res, "f", c ? c.title : "", "개념");
+    if (res.correct) scoreCorrect("개념", false); else S.combo = 0;
+    if (c){
+      c.final = res.correct;
+      if (!res.correct && res.mis && c.mis.indexOf(res.mis) < 0) c.mis.push(res.mis);
+    }
+    feedbackCard(q, res);
+    setAction(i + 1 < n ? "다음 문제" : "결과 보기", go);
+  }, go, i === 0);
+}
+function verdict(c){
+  const learned = c.status === "mastered";
+  if (learned && c.final !== false) return {key:"solid", cls:"solid", text:"○ 익혔어요"};
+  if (learned) return {key:"review", cls:"mid", text:"복습하면 좋아요"};
+  if (c.final === true) return {key:"recovering", cls:"mid", text:"좋아지는 중"};
+  return {key:"weak", cls:"weak", text:"／ 다시 배워요"};
+}
+function showReport(){
+  setPhase("report"); setAction(null);
+  S.concepts.forEach((c) => { if (c.status === "current" || c.status === "pending") c.status = "weak"; });
+  const vs = S.concepts.map(verdict);
+  const solid = vs.filter((v) => v.key === "solid").length;
+  const card = addCard("report");
+  card.append(el("h2", null, "오늘의 학습 결과"));
+  say("오늘의 학습 결과예요. 개념 " + S.concepts.length + "개 중 " + solid + "개를 익혔어요.", true);
+  card.append(el("p", "sum", "개념 " + S.concepts.length + "개 중 " + solid + "개를 익혔어요 · 문제 " + S.answered + "개 중 " + S.correct + "개 정답 · 질문 " + S.asks.length + "번"));
+  const ul = el("ul", "rows");
+  S.concepts.forEach((c, i) => {
+    const li = el("li");
+    const head = el("div", "rowhead");
+    head.append(el("strong", null, c.title), el("span", "pill " + vs[i].cls, vs[i].text));
+    li.append(head);
+    if (c.mis.length){
+      const m = el("ul", "mis");
+      c.mis.forEach((x) => { const it = el("li"); fillInline(it, tidy(x)); m.append(it); });
+      li.append(m);
+    }
+    ul.append(li);
+  });
+  card.append(ul);
+  if (S.asks.length){
+    card.append(el("h3", null, "수업 중에 한 질문"));
+    const ql = el("ul", "plain");
+    S.asks.forEach((a) => ql.append(el("li", null, a.text)));
+    card.append(ql);
+  }
+  if (S.flags) card.append(el("p", "sum", "이상하다고 표시한 문제 " + S.flags + "개"));
+
+  saveHistory({t:Date.now(), grade:S.grade, topic:S.topic, kind:"learn", sum:"익힌 개념 " + solid + " / " + S.concepts.length,
+    concepts:S.concepts.map((c, i) => ({title:c.title, goal:c.goal, verdict:vs[i].key, mis:c.mis.slice(0, 4)}))});
+  finishBonus(); pointsBlock(card);
+
+  const again = S.concepts.filter((c, i) => vs[i].key !== "solid");
+  const grade = S.grade, topic = S.topic;
+  moreButtons(card, [
+    ["유형별 심화 문제 풀기", () => startDrill({grade:grade, topic:topic})],
+    ["종합 평가 보기", () => startExam({grade:grade, topic:topic})],
+    ["종합 보고서 보기", openAnalytics],
+    ["다른 단원 고르기", goSetup]
+  ]);
+  if (again.length){
+    const preset = again.map((c) => ({title:c.title, goal:c.goal, prior:c.mis.slice(0, 4)}));
+    setAction("약한 개념 다시 배우기", () => startLesson({grade:grade, topic:topic, preset:preset}));
+  }
+}
+
+/* ---------- 문제집 오답: 사진을 읽고, 풀이가 답지의 정답과 맞을 때만 설명한다 ---------- */
+const CAUSES = ["개념 부족", "계산 실수", "문제를 잘못 읽음", "풀이 방법을 모름", "알 수 없음"];
+let upSeq = 0, photoAccept = "image/*";
+function tagMap(text){ const m = {}; parseTagged(text).forEach((t) => { if (!(t.tag in m)) m[t.tag] = t.body; }); return m; }
+function none(v){ v = String(v || "").trim(); return !v || /^없음\.?$/.test(v) ? "" : v; }
+function photoReadPrompt(up){
+  return "너는 한국의 " + gradeName(S.grade) + " 학생이 문제집에서 틀린 문제를 도와주는 튜터다. 첨부한 첫 번째 사진은 학생이 틀린 문제다." +
+    (up.files.length > 1 ? " 두 번째 사진은 학생이 쓴 풀이다." : "") + "\n" +
+    "할 일:\n1. 사진 속 문제를 읽는다. 문제가 여러 개 보이면 " + (up.no ? "'" + up.no + "'에 해당하는 문제를, 번호를 찾을 수 없으면 " : "") + "가운데에 가장 크게 찍힌 문제 하나만 고른다.\n" +
+    "2. 그 문제를 직접 풀어 답을 구한다.\n규칙:\n" +
+    "- 문제 글은 사진에 적힌 대로 옮기고, 보이지 않는 내용을 지어내지 않는다. 수식은 $...$ 안에 LaTeX로 쓴다.\n" +
+    "- 글자가 흐리거나 잘려서 문제를 확실히 읽을 수 없으면 @@X 다음 줄에 이유를 한 문장으로 쓰고 끝낸다.\n" +
+    "- 굵은 글씨, 제목, 표 같은 마크다운은 쓰지 않는다.\n" +
+    "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n" +
+    "@@P\n문제 본문\n@@C\n보기 (객관식이면 번호와 함께 한 줄에 하나씩, 아니면 없음)\n@@F\n그림이나 표가 있으면 무엇이 그려져 있는지 설명 (없으면 없음)\n" +
+    "@@H\n사진에 학생이 쓴 풀이나 답이 보이면 그대로 (없으면 없음)\n@@J\n과목 (수학, 과학 등 한 단어)\n@@U\n교육과정 단원 이름\n" +
+    "@@K\n이 문제를 푸는 데 꼭 필요한 개념 하나 (15자 이내)\n@@G\n그 개념을 익힌 학생이 할 수 있어야 하는 것 (한 문장)\n" +
+    "@@D\n난이도: 기본, 응용, 심화 중 하나\n@@S\n풀이 (단계별로)\n@@A\n최종 답 (객관식이면 번호와 값)";
+}
+function photoFacts(it){
+  return "문제: " + it.P + (it.C ? "\n보기:\n" + it.C : "") + (it.F ? "\n그림: " + it.F : "");
+}
+function photoJudgePrompt(it){
+  return "너는 채점과 오답 분석을 하는 교사다.\n" + photoFacts(it) + "\n튜터의 풀이: " + clip(it.S, 1200) + "\n튜터가 구한 답: " + it.A +
+    "\n답지에 나온 정답: " + it.key + "\n학생이 쓴 답: " + (it.ans || "모름") + "\n학생의 풀이 흔적: " + (it.H || "없음") + "\n\n" +
+    "1. 튜터가 구한 답과 답지에 나온 정답이 같은 답인지 판단한다. 표기만 다르고 값이 같으면 같은 것이다(예: 3번과 ③, 1/2과 0.5).\n" +
+    "2. 학생이 왜 틀렸는지 학생의 답과 풀이 흔적을 근거로 추정한다. 근거가 모자라면 '알 수 없음'으로 한다.\n" +
+    "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n" +
+    "@@R\nSAME 또는 DIFF\n@@E\n" + CAUSES.join(", ") + " 중 하나\n" +
+    "@@W\n왜 그렇게 보는지 학생에게 말하듯 1~2문장 (다정한 해요체). 추정이라는 점이 드러나게 쓴다.\n@@M\n학생이 가진 것으로 보이는 오개념 한 문장 (없으면 없음)";
+}
+function photoRetryPrompt(it){
+  return "너는 한국의 " + gradeName(S.grade) + " 학생을 돕는 튜터다. 첨부한 사진은 학생이 틀린 문제다.\n" + photoFacts(it) +
+    "\n앞서 구한 답은 '" + it.A + "'인데 답지에 나온 정답은 '" + it.key + "'다. 사진을 다시 보고 처음부터 다시 푼다.\n" +
+    "- 다시 풀어서 답지의 정답이 나오면 @@R 다음 줄에 OK를 쓰고 풀이를 쓴다.\n" +
+    "- 아무리 풀어도 답지의 정답이 나오지 않으면 억지로 맞추지 말고 @@R 다음 줄에 FAIL만 쓴다.\n" +
+    "학생이 쓴 답: " + (it.ans || "모름") + "\n학생의 풀이 흔적: " + (it.H || "없음") + "\n" +
+    "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n@@R\nOK 또는 FAIL\n@@S\n풀이 (단계별로)\n@@E\n학생이 틀린 원인: " + CAUSES.join(", ") + " 중 하나\n" +
+    "@@W\n왜 그렇게 보는지 학생에게 말하듯 1~2문장 (다정한 해요체)\n@@M\n학생이 가진 것으로 보이는 오개념 한 문장 (없으면 없음)";
+}
+function photoExplainPrompt(c, it){
+  return rules() + "\n학생이 문제집에서 아래 문제를 틀렸다.\n" + photoFacts(it) + "\n올바른 풀이: " + clip(it.S, 900) +
+    "\n틀린 원인(추정): " + it.cause + (it.why ? " - " + it.why : "") +
+    "\n\n이 문제를 풀려면 알아야 하는 개념 '" + c.title + "'을 설명한다.\n- 6문장 이내로 쓴다.\n- 위 틀린 원인을 바로잡는 데 집중한다.\n" +
+    "- 이 문제와 숫자가 다른 예를 하나 넣는다.\n- 이 문제의 풀이는 따로 보여 주므로 되풀이하지 않는다.\n" +
+    "- 질문이나 문제는 내지 않는다.\n- 문단 사이에는 빈 줄을 넣는다.\n" + FIG_T;
+}
+function startPhoto(cfg){
+  openLesson({grade:cfg.grade, topic:"문제집 공부"}, "photo");
+  S.review = true;
+  S.photo = {items:[], book:null, bookName:"", rec:null, topic:""};
+  photoAsk(true);
+}
+/* ---------- 문제집 공부 기록: 쪽, 푼 문제 수, 틀린 번호만 적는다 ---------- */
+function bookById(id){ return Data.main.books.find((b) => b.id === id) || null; }
+function addBook(name, subj){
+  name = String(name || "").trim().slice(0, 30);
+  if (!name) return null;
+  let b = Data.main.books.find((x) => x.name === name);
+  if (!b){
+    if (Data.main.books.length >= 12) Data.main.books.shift();
+    const n = Data.main.books.reduce((m, x) => Math.max(m, parseInt(String(x.id).slice(1), 10) || 0), 0) + 1;
+    b = {id:"b" + n, name:name, subj:String(subj || "").trim().slice(0, 10) || "수학", toc:[]};
+    Data.main.books.push(b);
+  }
+  touchMain();
+  return b;
+}
+function tocToText(toc){ return toc.map((x) => x.p + " " + x.u).join("\n"); }
+function parseToc(text){
+  const out = [];
+  String(text || "").split("\n").forEach((ln) => {
+    const m = ln.trim().match(/^(\d{1,4})\s*[.):\-]?\s+(.+)$/);
+    if (m) out.push({p:parseInt(m[1], 10), u:m[2].trim().slice(0, 30)});
+  });
+  return out.sort((a, b) => a.p - b.p).slice(0, 40);
+}
+function unitFor(toc, from, to){
+  if (!toc || !toc.length || !from) return "";
+  if (!to || to < from) to = from;
+  let best = "", bestLen = 0;
+  toc.forEach((x, i) => {
+    const end = i + 1 < toc.length ? toc[i + 1].p - 1 : 99999;
+    const len = Math.min(to, end) - Math.max(from, x.p) + 1;
+    if (len > bestLen){ bestLen = len; best = x.u; }
+  });
+  return best;
+}
+function tocPrompt(){
+  return "첨부한 사진은 문제집의 목차다. 단원 이름과 그 단원이 시작하는 쪽 번호를 읽는다.\n" +
+    "- 큰 단원 아래에 작은 단원이 있으면 작은 단원을 쓴다.\n- 쪽 순서대로, 한 줄에 하나씩 '시작쪽 단원이름' 형식으로만 쓴다.\n" +
+    "- 부록, 정답, 해설은 뺀다. 보이지 않는 내용을 지어내지 않는다.\n- 목차를 읽을 수 없으면 '읽을 수 없음' 한 줄만 쓴다.";
+}
+function tocSection(book, n, done){
+  const box = el("div", "tocbox");
+  const lab = el("label", "filebtn"), input = el("input"), cap = el("span", null, "목차 사진 고르기 (한 번만 올리면 쪽으로 단원을 찾아요)");
+  input.type = "file"; input.accept = photoAccept; input.id = "toc-f-" + n;
+  lab.append(input, cap);
+  const ta = el("textarea", "textin"); ta.id = "toc-t-" + n; ta.rows = 6; ta.hidden = true; ta.placeholder = "한 줄에 하나씩: 시작쪽 단원이름";
+  const save = el("button", "secondary", "이 목차로 저장"); save.type = "button"; save.hidden = true;
+  const msg = el("p", "fieldnote");
+  input.addEventListener("change", async () => {
+    const f = input.files && input.files[0];
+    if (!f || S.busy) return;
+    const run = S.runId;
+    setBusy(true); msg.textContent = ""; msg.append(thinking("목차를 읽고 있어요"));
+    try {
+      const toc = parseToc(await callText(tocPrompt(), {tier:TIER.hard, images:[f]}));
+      if (run !== S.runId) return;
+      msg.textContent = toc.length ? "읽은 목차예요. 틀린 곳은 고친 뒤 저장해 주세요." : "목차를 읽지 못했어요. 다른 사진을 올리거나 아래에 직접 적어 주세요.";
+      ta.value = tocToText(toc); ta.hidden = false; save.hidden = false;
+    } catch (e) { if (run !== S.runId) return; msg.textContent = errorCopy(e); }
+    setBusy(false);
+  });
+  save.addEventListener("click", () => {
+    const toc = parseToc(ta.value);
+    if (!toc.length){ msg.textContent = "한 줄에 하나씩 '시작쪽 단원이름'으로 적어 주세요."; return; }
+    book.toc = toc; touchMain();
+    msg.textContent = "목차를 저장했어요. 단원 " + toc.length + "개.";
+    ta.hidden = true; save.hidden = true; lab.hidden = true;
+    done();
+  });
+  box.append(lab, ta, save, msg);
+  return box;
+}
+function studyAsk(){
+  setPhase("upload"); setAction(null);
+  const n = ++upSeq, k0 = kid();
+  let book = S.photo.book || (k0 && bookById(k0.book)) || null;
+  const card = addCard("upload");
+  card.append(el("div", "who", "오늘 문제집 공부를 적어 주세요"));
+  card.append(el("p", "fieldnote", "푼 문제 수와 틀린 번호만 적어도 돼요. 문제집과 쪽까지 적으면 단원별 오답률을 볼 수 있어요."));
+  function field(id, ph, max, numeric){
+    const t = el("input", "textin"); t.type = "text"; t.id = id; t.maxLength = max; t.autocomplete = "off"; t.placeholder = ph;
+    if (numeric) t.inputMode = "numeric";
+    return t;
+  }
+  const total = field("st-n-" + n, "푼 문제 수", 3, true);
+  const wrong = field("st-w-" + n, "틀린 번호 (예: 7, 15, 22). 없으면 비워 둬요", 160, false);
+  const chips = el("div", "chips");
+  chips.append(chip("book" + n, "none", "문제집 없이", !book));
+  Data.main.books.forEach((b) => chips.append(chip("book" + n, b.id, b.name, !!book && b.id === book.id)));
+  chips.hidden = !Data.main.books.length;
+  const newName = field("st-b-" + n, "새 문제집 이름 (없어도 돼요)", 30, false), newSubj = field("st-s-" + n, "과목 (예: 수학)", 10, false);
+  const brow = el("div", "kidrow"); brow.append(newName, newSubj);
+  const from = field("st-from-" + n, "시작 쪽 (없어도 돼요)", 4, true), to = field("st-to-" + n, "끝 쪽", 4, true);
+  const prow = el("div", "kidrow"); prow.append(from, to);
+  const unitIn = field("st-u-" + n, "단원 이름 (없어도 돼요, 예: 일차함수)", 30, false);
+  const unitNote = el("p", "fieldnote"), tocHolder = el("div");
+  function hasToc(){ return !!(book && book.toc && book.toc.length); }
+  function refreshUnit(){
+    unitIn.hidden = hasToc();
+    if (!hasToc()){ unitNote.textContent = ""; return; }
+    const u = unitFor(book.toc, parseInt(from.value, 10), parseInt(to.value, 10));
+    unitNote.textContent = u ? "단원: " + u : "쪽을 적으면 단원을 찾아요. (목차에 단원 " + book.toc.length + "개)";
+  }
+  function refreshBook(){
+    tocHolder.textContent = "";
+    if (book && !hasToc()) tocHolder.append(tocSection(book, n, refreshUnit));
+    refreshUnit();
+  }
+  chips.addEventListener("change", (e) => {
+    if (!e.target || e.target.type !== "radio") return;
+    book = bookById(e.target.value);
+    refreshBook();
+  });
+  from.addEventListener("input", refreshUnit); to.addEventListener("input", refreshUnit);
+  const msg = el("p", "fieldnote");
+  const go = el("button", "primary small", "기록하기"); go.type = "button";
+  const skip = el("button", "linkish", "기록하지 않고 돌아가기"); skip.type = "button";
+  function lock(){ card.querySelectorAll("input,button,textarea").forEach((x) => { x.disabled = true; }); }
+  go.addEventListener("click", () => {
+    if (S.busy) return;
+    const tn = parseInt(total.value, 10) || 0, f = parseInt(from.value, 10) || 0, t2 = parseInt(to.value, 10) || f;
+    const wn = (wrong.value.match(/\d+/g) || []).map(Number).filter((x, i, a) => a.indexOf(x) === i).slice(0, 60);
+    if (tn < 1){ msg.textContent = "푼 문제 수를 적어 주세요."; return; }
+    if (wn.length > tn){ msg.textContent = "틀린 번호가 푼 문제 수보다 많아요. 다시 봐 주세요."; return; }
+    if (f && t2 < f){ msg.textContent = "끝 쪽이 시작 쪽보다 앞이에요."; return; }
+    if (newName.value.trim()) book = addBook(newName.value, newSubj.value);
+    S.photo.book = book; S.photo.bookName = book ? book.name : "";
+    const kk = kid(); if (kk) kk.book = book ? book.id : "";
+    msg.textContent = ""; lock();
+    saveStudy({f:f, to:t2, n:tn, wn:wn, u:hasToc() ? unitFor(book.toc, f, t2) : unitIn.value.trim().slice(0, 30)});
+  });
+  skip.addEventListener("click", () => { if (S.busy) return; lock(); photoAsk(true); });
+  card.append(total, wrong, chips, brow, prow, unitIn, unitNote, tocHolder, msg, go, skip);
+  refreshBook();
+  say("오늘 문제집 공부를 적어 주세요.", true);
+}
+function saveStudy(rec){
+  const k = kid(), b = S.photo.book;
+  rec.sj = b ? b.subj : "수학"; rec.b = b ? b.name : "";
+  S.photo.rec = rec;
+  S.photo.topic = rec.u ? rec.sj + ", " + rec.u : "";
+  if (k){
+    const l = Data.logs[k.id] || (Data.logs[k.id] = {rev:0, a:[]});
+    if (!Array.isArray(l.s)) l.s = [];
+    l.s.push({t:Date.now(), g:S.grade, b:rec.b, sj:rec.sj, f:rec.f, to:rec.to, n:rec.n, w:rec.wn.length, wn:rec.wn, u:rec.u});
+    if (l.s.length > 400) l.s.splice(0, l.s.length - 400);
+    touchLog(k.id);
+    const today = dayStr(new Date());
+    if (k.recDay !== today){ k.recDay = today; k.recCnt = 0; }
+    if ((k.recCnt || 0) < 3){ k.recCnt = (k.recCnt || 0) + 1; addPoints(10, "공부 기록"); }
+  }
+  const card = addCard("feedback good");
+  card.append(el("div", "mark", "기록했어요"));
+  card.append(el("p", null, studyLine(rec)));
+  if (!rec.wn.length && !S.photo.items.length){ photoReport(); return; }
+  photoAsk(true);
+}
+function studyLine(rec){
+  return (rec.f ? rec.f + "~" + rec.to + "쪽 · " : "") + rec.n + "문제 중 " + rec.wn.length + "문제 오답 (오답률 " + pct(rec.wn.length / rec.n) + ")" + (rec.u ? " · 단원: " + rec.u : "");
+}
+/* 문제집에서 본 단원과 유형을 앱 문제로 한 번 더 확인한다 */
+function recheck(card, grade, topic, preset){
+  const list = [];
+  if (isPassage(topic)) return 0;
+  if (preset && preset.length) list.push(["틀린 유형을 심화 문제로 한 번 더 확인", () => startDrill({grade:grade, topic:topic || "문제집 오답", presetTypes:preset})]);
+  if (topic){
+    if (!(preset && preset.length)) list.push(["이 단원을 심화 문제로 한 번 더 확인", () => startDrill({grade:grade, topic:topic})]);
+    list.push(["이 단원을 종합 평가로 한 번 더 확인", () => startExam({grade:grade, topic:topic})]);
+  }
+  if (list.length) moreButtons(card, list);
+  return list.length;
+}
+function resultLink(card){
+  const end = el("button", "linkish", "오늘은 여기까지 하고 결과 보기"); end.type = "button";
+  end.addEventListener("click", () => { if (!S.busy && S.mode === "photo" && S.phase !== "report") photoReport(); });
+  card.append(end);
+}
+function photoAsk(first){
+  setPhase("upload"); setAction(null); S.pending = null;
+  const n = ++upSeq;
+  const card = addCard("upload");
+  card.append(el("div", "who", first ? "문제집에서 틀린 문제를 찍어 올려 주세요" : "다음 오답을 올려 주세요"));
+  card.append(el("p", "fieldnote", "한 번에 한 문제만, 글자가 또렷하게 나오게 찍어요. 사진과 문제 글은 저장하지 않아요."));
+  if (first && S.photo.rec && S.photo.rec.wn.length)
+    card.append(el("p", "fieldnote", "오늘 틀린 번호: " + S.photo.rec.wn.join(", ") + ". 이 가운데 다시 보고 싶은 문제를 올려요. 다 올리지 않아도 돼요."));
+  function fileField(id, text){
+    const box = el("label", "filebtn"), input = el("input"), cap = el("span", null, text), img = el("img");
+    input.type = "file"; input.accept = photoAccept; input.id = id; img.alt = ""; img.hidden = true;
+    input.addEventListener("change", () => {
+      const f = input.files && input.files[0];
+      cap.textContent = f ? "고른 사진: " + f.name : text;
+      img.hidden = true;
+      try { if (f && window.URL && URL.createObjectURL){ img.src = URL.createObjectURL(f); img.hidden = false; } } catch (e) {}
+    });
+    box.append(input, cap, img);
+    return {box:box, input:input};
+  }
+  function textField(id, ph, max){
+    const t = el("input", "textin"); t.type = "text"; t.id = id; t.maxLength = max; t.autocomplete = "off"; t.placeholder = ph;
+    return t;
+  }
+  const f1 = fileField("up-q-" + n, "문제 사진 고르기"), f2 = fileField("up-w-" + n, "내 풀이 사진 고르기 (없어도 돼요)");
+  const key = textField("up-key-" + n, "답지에 나온 정답 (예: 3번, 12)", 40);
+  const ans = textField("up-ans-" + n, "내가 쓴 답 (없어도 돼요)", 40);
+  const msg = el("p", "fieldnote");
+  const go = el("button", "primary small", "올리기"); go.type = "button";
+  go.addEventListener("click", () => {
+    if (S.busy) return;
+    const a = f1.input.files && f1.input.files[0], b = f2.input.files && f2.input.files[0];
+    if (!a){ msg.textContent = "먼저 문제 사진을 골라 주세요."; return; }
+    if (!key.value.trim()){ msg.textContent = "답지에 나온 정답을 적어 주세요. 정답이 있어야 제 풀이가 맞는지 확인할 수 있어요."; return; }
+    msg.textContent = "";
+    card.querySelectorAll("input,button").forEach((x) => { x.disabled = true; });
+    photoRead({files:b ? [a, b] : [a], key:key.value.trim(), ans:ans.value.trim(), no:""});
+  });
+  card.append(f1.box, f2.box, key, ans, msg, go);
+  if (S.photo.items.length || S.photo.rec) resultLink(card);
+  if (!S.photo.rec){
+    const rl = el("button", "linkish", "오늘 푼 문제 수와 틀린 번호도 기록하기 (하지 않아도 돼요)"); rl.type = "button";
+    rl.addEventListener("click", () => {
+      if (S.busy) return;
+      card.querySelectorAll("input,button").forEach((x) => { x.disabled = true; });
+      studyAsk();
+    });
+    card.append(rl);
+  }
+  say(first ? "문제집에서 틀린 문제를 찍어 올려 주세요." : "다음 오답을 올려 주세요.", true);
+}
+function startJudge(it){
+  it.judge = callText(photoJudgePrompt(it), {tier:TIER.verify}).then(tagMap);
+  it.judge.catch(() => {});
+}
+async function photoRead(up){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("사진을 읽고 직접 풀어 보고 있어요. 조금 걸릴 수 있어요"));
+  let m;
+  try { m = tagMap(await callText(photoReadPrompt(up), {tier:TIER.hard, images:up.files})); }
+  catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, () => photoRead(up)); return; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  if (m.X || !m.P || !m.A){
+    const c = addCard("error");
+    c.textContent = "사진을 읽기 어려워요. " + (m.X ? m.X + " " : "") + "밝은 곳에서 문제 하나만 크게 찍어 다시 올려 주세요.";
+    photoAsk(false);
+    return;
+  }
+  const it = {key:up.key, ans:up.ans, no:up.no, files:up.files, P:m.P, C:none(m.C), F:none(m.F), H:none(m.H),
+              J:clip(plainLabel(none(m.J)) || "기타", 12), U:clip(plainLabel(none(m.U)), 30), K:clip(plainLabel(none(m.K)) || "이 문제의 개념", 30), G:plainLabel(none(m.G)),
+              D:levelKey(m.D, "기본"), S:m.S || "", A:m.A, cause:"", why:"", mis:"", result:""};
+  startJudge(it);
+  const card = addCard("question");
+  card.append(el("div", "who", "이렇게 읽었어요. 문제집과 같은가요?"), rich(it.P));
+  if (it.C) card.append(rich(it.C));
+  if (it.F) card.append(el("p", "fieldnote", "그림: " + it.F));
+  const row = el("div", "confirmrow");
+  const yes = el("button", "primary small", "같아요"); yes.type = "button";
+  const no = el("button", "linkish", "달라요, 다시 찍을게요"); no.type = "button";
+  yes.addEventListener("click", () => { if (S.busy) return; yes.disabled = true; no.disabled = true; photoCheck(it); });
+  no.addEventListener("click", () => { if (S.busy) return; yes.disabled = true; no.disabled = true; it.files = null; photoAsk(false); });
+  row.append(yes, no); card.append(row);
+  say("이렇게 읽었어요. 문제집과 같은지 봐 주세요.", true);
+}
+function logWrong(it, result){
+  const k = kid();
+  it.result = result;
+  if (it.entry){ it.entry.r = result; if (k && Data.logs[k.id]) touchLog(k.id); return; }
+  S.photo.items.push(it);
+  if (!k) return;
+  const l = Data.logs[k.id] || (Data.logs[k.id] = {rev:0, a:[]});
+  if (!Array.isArray(l.w)) l.w = [];
+  it.entry = {t:Date.now(), g:S.grade, b:clip(S.photo.bookName, 30), j:it.J, u:it.U, k:it.K, e:it.cause, lv:it.D,
+              n:speakable(it.P).length, r:result};
+  l.w.push(it.entry);
+  if (l.w.length > 300) l.w.splice(0, l.w.length - 300);
+  touchLog(k.id);
+}
+function photoItemDone(c, fb, result){
+  if (S.mode !== "photo" || !c.item) return;
+  logWrong(c.item, result);
+  resultLink(fb);
+}
+async function photoCheck(it){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("제 풀이를 답지의 정답과 맞춰 보고 있어요"));
+  let j;
+  try {
+    j = await it.judge;
+    if (!j.R) throw {code:"bad_format"};
+    if (!/SAME/i.test(j.R)){
+      const r = tagMap(await callText(photoRetryPrompt(it), {tier:TIER.hard, images:it.files}));
+      if (!r.R) throw {code:"bad_format"};
+      j = /OK/i.test(r.R) && r.S ? r : null;
+      if (j) it.S = j.S;
+    }
+  } catch (e) {
+    if (run !== S.runId) return;
+    wait.remove();
+    showError(e, () => { startJudge(it); photoCheck(it); });
+    return;
+  }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  it.files = null;
+  Data.main.qc.photo++;
+  if (!j){
+    Data.main.qc.photoFail++; touchMain();
+    const c = addCard("error");
+    c.textContent = "제 풀이가 답지의 정답과 맞지 않아요. 틀린 설명을 할 수 있어서 이 문제는 설명하지 않을게요. 사진이 흐리거나 정답 번호가 다를 수 있으니, 다시 찍어 보거나 부모님께 물어보세요.";
+    say("제 풀이가 답지의 정답과 맞지 않아서, 이 문제는 설명하지 않을게요.", true);
+    logWrong(it, "미해결");
+    photoAsk(false);
+    return;
+  }
+  touchMain();
+  it.cause = CAUSES.find((x) => String(j.E || "").indexOf(x) >= 0) || "알 수 없음";
+  it.why = none(j.W); it.mis = none(j.M);
+  addPoints(5, "오답 올리기");
+  logWrong(it, "확인 전");
+  S.topic = it.J + (it.U ? ", " + it.U : "");
+  const c = newConcept({title:it.K, goal:it.G, prior:it.mis ? [it.mis] : []});
+  c.seed = it.P + (it.C ? "\n" + it.C : ""); c.item = it; c.status = "current";
+  S.concepts.push(c); S.ci = S.concepts.length - 1; renderSteps();
+  const d = addCard("divider");
+  d.append(el("div", "count", "오답 " + S.concepts.length + (it.no ? " · " + it.no : "") + " · " + S.topic));
+  const h = el("h2"); h.append(el("span", null, c.title)); d.append(h);
+  const why = addCard("feedback bad", true);
+  why.append(el("div", "who", "왜 틀렸을까요"), el("div", "cause", it.cause));
+  if (it.why) why.append(rich(it.why));
+  say("왜 틀렸는지 볼게요. " + it.cause + ". " + it.why, true);
+  ensureBatch(c);
+  photoExplain(c, it);
+}
+async function photoExplain(c, it){
+  const run = S.runId;
+  setPhase("explain"); setAction(null); setBusy(true);
+  const card = addCard("tutor", true);
+  const body = el("div", "rich");
+  const wait = thinking("개념 설명을 준비하고" + (Data.main.strict === false ? " 있어요" : " 검토하고 있어요"));
+  card.append(el("div", "who", "이 개념을 다시 볼게요"), wait, body);
+  const read = makeReader(false);
+  try {
+    const text = await tutorText(photoExplainPrompt(c, it), TIER.explain, (t) => {
+      if (run !== S.runId) return;
+      wait.remove(); renderRich(body, t); read(t, false);
+    });
+    if (run !== S.runId) return;
+    wait.remove(); renderRich(body, text); read(text, true);
+    c.explains.push(text); S.lastExplain = text;
+    it.S = await symbolPass(it.S);
+    if (run !== S.runId) return;
+    const sol = addCard("tutor", true);
+    sol.append(el("div", "who", "이 문제의 풀이"), rich(it.S), el("p", "fieldnote", "답지의 정답과 같은 답이 나오는 것을 확인한 풀이예요."));
+    setBusy(false);
+    setAction("비슷한 문제로 확인하기", () => nextQuestion(c));
+  } catch (e) {
+    if (run !== S.runId) return;
+    card.remove();
+    showError(e, () => photoExplain(c, it));
+  }
+}
+function photoReport(){
+  setPhase("report"); setAction(null); S.pending = null;
+  S.concepts.forEach((c) => { if (c.status === "current") c.status = "weak"; });
+  renderSteps();
+  const items = S.photo.items, rec = S.photo.rec;
+  const won = items.filter((x) => x.result === "극복").length;
+  const card = addCard("report");
+  card.append(el("h2", null, "문제집 공부 결과"));
+  if (rec) card.append(el("p", "sum", "오늘 기록: " + studyLine(rec)));
+  card.append(el("p", "sum", "올린 오답 " + items.length + "개 중 " + won + "개를 극복했어요 · 확인 문제 " + S.answered + "개 중 " + S.correct + "개 정답 · 질문 " + S.asks.length + "번"));
+  say("문제집 공부 결과예요." + (items.length ? " 올린 오답 " + items.length + "개 중 " + won + "개를 극복했어요." : ""), true);
+  if (items.length){
+    const ul = el("ul", "rows");
+    items.forEach((x) => {
+      const li = el("li"), head = el("div", "rowhead");
+      const v = x.result === "극복" ? ["solid", "○ 극복했어요"] : x.result === "다시 연습" ? ["weak", "／ 다시 연습해요"] : x.result === "확인 전" ? ["mid", "확인 문제를 끝내지 않음"] : ["", "설명하지 않음"];
+      head.append(el("strong", null, x.K + " (" + x.J + (x.U ? ", " + x.U : "") + ")"), el("span", "pill " + v[0], v[1]));
+      li.append(head);
+      if (x.cause) li.append(el("div", "fieldnote", "원인: " + x.cause));
+      ul.append(li);
+    });
+    card.append(ul);
+  }
+  saveHistory({t:Date.now(), grade:S.grade, topic:"문제집 공부" + (S.photo.bookName ? " (" + S.photo.bookName + ")" : ""), kind:"photo",
+    sum:(rec ? rec.n + "문제 중 " + rec.wn.length + "문제 오답 · " : "") + "올린 오답 " + items.length + "개 · 극복 " + won + "개"});
+  if (rec || items.some((x) => x.result !== "미해결")) finishBonus();
+  pointsBlock(card);
+  const done = items.filter((x) => x.result !== "미해결");
+  const preset = [];
+  done.forEach((x) => { if (!preset.some((t) => t.name === x.K)) preset.push({name:x.K, level:x.D === "기본" ? "응용" : x.D, key:"", mis:x.mis ? [x.mis] : []}); });
+  const topic = S.photo.topic || (done[0] ? done[0].J + (done[0].U ? ", " + done[0].U : "") : "");
+  if (recheck(card, S.grade, topic, preset.slice(0, 8))) card.insertBefore(el("h3", null, "앱 문제로 한 번 더 확인하기"), card.querySelector(".secondary"));
+  moreButtons(card, [
+    ["종합 보고서 보기", openAnalytics],
+    ["처음으로", goSetup]
+  ]);
+}
+
+/* ---------- 유형별 심화: 유형마다 문제 하나, 틀리면 풀이 순서를 듣고 쌍둥이 문제로 다시 ---------- */
+function moreButtons(card, list){
+  list.forEach((x) => {
+    const b = el("button", "secondary", x[0]); b.type = "button";
+    b.addEventListener("click", x[1]);
+    card.append(b);
+  });
+}
+function saveHistory(entry){
+  entry.kid = Data.main.kid;
+  Data.main.history.unshift(entry);
+  Data.main.history = Data.main.history.slice(0, 30);
+  touchMain();
+}
+/* 어려운 문제는 한 번 더 풀어 보고, 답이 맞아떨어지는 문제만 쓴다 */
+async function makeVerified(prompt, maxD, deep){
+  maxD = maxD || 4;
+  const text = await callText(prompt, {tier:deep ? TIER.deep : TIER.hard});
+  const all = parseQuestions(text, maxD).filter((q) => q.d.length >= (maxD === 4 ? 3 : 2) && (!q.fig || parseFigure(q.fig).ok));
+  if (!all.length) throw {code:"bad_format"};
+  const qs = all.filter((q) => !questionIssues(q));
+  Data.main.qc.sym += all.length - qs.length;
+  if (!qs.length){ Data.main.qc.made += all.length; Data.main.qc.dropped += all.length; touchMain(); throw {code:"bad_format"}; }
+  qs.forEach(optsOf);
+  const picks = parseVerify(await callText(verifyPrompt(qs), {tier:deep ? TIER.deep : TIER.verify}));
+  const ok = qs.filter((q, i) => picks[i + 1] === q.opts.findIndex((o) => o.right) + 1);
+  Data.main.qc.made += all.length; Data.main.qc.dropped += all.length - ok.length;
+  touchMain();
+  return ok;
+}
+/* 설명도 켜 두면 한 번 더 검토한 뒤에 보여 준다. 끄면 쓰는 대로 바로 보여 준다. */
+function checkPrompt(text){
+  return "너는 한국의 " + gradeName(S.grade) + " 교육과정을 잘 아는 검토자다. 아래는 튜터가 학생에게 보여 줄 설명이다.\n" +
+    "학습할 내용: " + S.topic + "\n\"\"\"\n" + text + "\n\"\"\"\n" +
+    "사실, 계산, 용어, 기호에 틀린 곳이 있는지, 예시의 숫자가 맞는지, 이 학년이 배우지 않은 내용을 쓰지 않았는지 하나씩 확인한다.\n" +
+    "- 틀린 곳이 없으면 @@R 다음 줄에 OK만 쓴다.\n" +
+    "- 틀린 곳이 있으면 @@R 다음 줄에 FIX를 쓰고, @@E 다음 줄부터 틀린 곳을 고친 설명 전체를 같은 말투와 비슷한 길이로 다시 쓴다.\n" +
+    "- 설명 안의 [그림]과 [/그림] 사이는 화면에 그림을 그리는 명령이다(P 점의 좌표, S 선분, D 점선, C 원과 반지름, A 각, R 직각, X 좌표축, G 그래프의 식, T 글자). 좌표와 식이 설명과 맞는지 확인하고, 고쳐 쓸 때도 이 형식을 그대로 지킨다.\n" +
+    "형식 밖의 말은 쓰지 않는다.";
+}
+function questionIssues(q){
+  return [q.q, q.a, q.s].concat(q.d.map((d) => d.text), q.d.map((d) => d.m)).some((x) => symbolIssues(x).length > 0);
+}
+function symbolPrompt(text, issues){
+  return "아래 글은 학생 화면에 보여 줄 글인데, 수식이나 기호의 표기에 문제가 있다. 내용과 문장은 바꾸지 말고 표기만 고친다.\n" +
+    "- 수식은 모두 $...$ 안에 LaTeX로 쓰고, $는 반드시 짝을 맞춘다.\n- 역슬래시로 시작하는 명령은 $...$ 안에서만 쓴다. 문장과 단위는 $ 밖에 쓴다.\n" +
+    "- 굵은 글씨, 제목, 표 같은 마크다운과 HTML 태그는 쓰지 않는다.\n- [그림]과 [/그림] 사이의 줄은 한 글자도 바꾸지 않는다.\n" +
+    "찾은 문제: " + issues.slice(0, 5).join(" / ") + "\n\"\"\"\n" + text + "\n\"\"\"\n고친 글 전체만 출력한다. 다른 말은 쓰지 않는다.";
+}
+/* 표기 문제가 있으면 한 번 고쳐 쓰게 한다. 그래도 남은 것은 화면에 그릴 때 쉬운 글자로 바꾼다. */
+async function symbolPass(text){
+  const issues = symbolIssues(text);
+  if (!issues.length) return text;
+  Data.main.qc.sym++;
+  try {
+    const fixed = await callText(symbolPrompt(text, issues), {tier:TIER.verify});
+    if (fixed && !symbolIssues(fixed).length && fixed.length > text.length * 0.5 && fixed.length < text.length * 1.6){
+      Data.main.qc.symFix++; touchMain();
+      return fixed;
+    }
+  } catch (e) {}
+  touchMain();
+  return text;
+}
+async function tutorText(prompt, tier){
+  let text = await callText(prompt, {tier:tier});
+  if (Data.main.strict !== false){
+    const tags = parseTagged(await callText(checkPrompt(text), {tier:TIER.verify}));
+    const r = tags.find((t) => t.tag === "R"), e = tags.find((t) => t.tag === "E");
+    if (!r) throw {code:"bad_format"};
+    Data.main.qc.expl++;
+    if (/FIX/i.test(r.body)){
+      if (!e || e.body.length < 20) throw {code:"bad_format"};
+      text = e.body; Data.main.qc.fixed++;
+    }
+    touchMain();
+  }
+  return await symbolPass(text);
+}
+function newType(t){
+  return {name:t.name, level:t.level || "", key:t.key || "", status:"pending", qs:[], loaded:false, shown:0, tries:0, mis:t.mis || []};
+}
+function startDrill(cfg){
+  openLesson(cfg, "drill");
+  if (cfg.presetTypes && cfg.presetTypes.length){
+    S.types = cfg.presetTypes.map(newType);
+    beginType(0);
+  } else {
+    makeTypes();
+  }
+}
+async function makeTypes(){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("이 단원의 문제 유형을 정리하고 있어요"));
+  try {
+    const ts = parseTypes(await callText(typesPrompt(), {tier:TIER.types}));
+    if (run !== S.runId) return;
+    if (!ts.length) throw {code:"bad_format"};
+    wait.remove();
+    S.types = ts.map(newType);
+    setBusy(false);
+    beginType(0);
+  } catch (e) {
+    if (run !== S.runId) return;
+    wait.remove();
+    showError(e, makeTypes);
+  }
+}
+function drillBatch(b){
+  if (S.dBatches[b]) return S.dBatches[b];
+  const run = S.runId;
+  const pair = S.types.slice(b * 2, b * 2 + 2);
+  const p = makeVerified(drillPrompt(pair, b * 2), 4, hardLevel() >= 2).then((qs) => {
+    if (run !== S.runId) return;
+    qs.forEach((q) => {
+      const t = S.types[parseInt(q.type, 10) - 1];
+      if (t && pair.indexOf(t) >= 0) t.qs.push(q);
+    });
+  });
+  p.catch(() => { if (run === S.runId && S.dBatches[b] === p) S.dBatches[b] = null; });
+  S.dBatches[b] = p;
+  return p;
+}
+function beginType(k){
+  S.ci = k;
+  const t = S.types[k], n = S.types.length;
+  t.status = "current"; renderSteps();
+  const d = addCard("divider");
+  d.append(el("div", "count", "유형 " + (k + 1) + " / " + n + (t.level ? " · " + t.level : "")));
+  const h = el("h2"); h.append(el("span", null, t.name)); d.append(h);
+  if (t.key) d.append(el("p", "goal", "핵심: " + t.key));
+  const end = el("button", "linkish", "여기서 끝내고 결과 보기"); end.type = "button";
+  end.addEventListener("click", () => { if (!S.busy && S.mode === "drill" && S.phase !== "report") drillReport(); });
+  d.append(end);
+  say("유형 " + (k + 1) + ". " + t.name + ".", true);
+  const b = Math.floor(k / 2);
+  const cur = drillBatch(b);
+  if (k % 2 === 0 && (b + 1) * 2 < n) cur.then(() => { if (S.mode === "drill") drillBatch(b + 1); }, () => {});
+  drillQuestion(t);
+}
+async function drillQuestion(t){
+  const run = S.runId;
+  setPhase("quiz"); setAction(null);
+  if (!t.qs.length && !t.loaded){
+    setBusy(true);
+    const wait = addCard("wait", true); wait.append(thinking("문제를 만들고 검산하고 있어요. 조금 걸릴 수 있어요"));
+    try { await drillBatch(Math.floor(S.types.indexOf(t) / 2)); }
+    catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, () => drillQuestion(t)); return; }
+    if (run !== S.runId) return;
+    wait.remove(); setBusy(false);
+  }
+  t.loaded = true;
+  if (!t.qs.length){
+    if (t.status === "current"){
+      t.status = t.tries ? "weak" : "skipped"; renderSteps();
+      if (!t.tries){ const c = addCard("error"); c.textContent = "이 유형은 검산을 통과한 문제가 없어서 건너뛰어요."; }
+    }
+    setAction(nextTypeLabel(), nextType);
+    return;
+  }
+  const q = t.qs.shift(); t.shown++;
+  showQuestion(q, t.shown > 1 ? "비슷한 문제로 다시" : "유형 문제", (res) => drillAnswer(t, q, res), () => drillQuestion(t));
+}
+function nextTypeLabel(){ return S.ci + 1 < S.types.length ? "다음 유형으로" : "결과 보기"; }
+function nextType(){
+  if (S.ci + 1 < S.types.length) beginType(S.ci + 1);
+  else drillReport();
+}
+function drillAnswer(t, q, res){
+  S.answered++;
+  record(q, res, "d", t.name, levelKey(t.level, "응용"));
+  const fb = feedbackCard(q, res);
+  if (res.correct){
+    S.correct++; t.status = "mastered"; renderSteps();
+    scoreCorrect(levelKey(t.level, "응용"), t.tries > 0);
+    addPoints(t.tries ? PTS.passType2 : PTS.passType, "유형 통과");
+    note(fb, t.tries ? "이번에는 풀어냈어요." : "한 번에 풀었어요.");
+    setAction(nextTypeLabel(), nextType);
+    return;
+  }
+  t.tries++; S.combo = 0;
+  if (res.mis && t.mis.indexOf(res.mis) < 0) t.mis.push(res.mis);
+  if (t.tries < 2 && t.qs.length){ strategy(t, q, res); return; }
+  t.status = "weak"; renderSteps();
+  note(fb, "이 유형은 표시해 둘게요.");
+  setAction(nextTypeLabel(), nextType);
+}
+async function strategy(t, q, res){
+  const run = S.runId;
+  setPhase("explain"); setAction(null); setBusy(true);
+  const card = addCard("tutor", true);
+  const body = el("div", "rich");
+  const wait = thinking("풀이 순서를 정리하고 있어요");
+  card.append(el("div", "who", "이 유형은 이렇게 풀어요"), wait, body);
+  const read = makeReader(false);
+  try {
+    const text = await tutorText(strategyPrompt(t, q, res), TIER.strategy, (x) => {
+      if (run !== S.runId) return;
+      wait.remove(); renderRich(body, x); read(x, false);
+    });
+    if (run !== S.runId) return;
+    wait.remove(); renderRich(body, text); read(text, true);
+    S.lastExplain = text;
+    setBusy(false);
+    setAction("비슷한 문제 다시 풀기", () => drillQuestion(t));
+  } catch (e) {
+    if (run !== S.runId) return;
+    card.remove();
+    showError(e, () => strategy(t, q, res));
+  }
+}
+function drillReport(){
+  setPhase("report"); setAction(null); S.pending = null;
+  S.types.forEach((t) => { if (t.status === "current") t.status = t.tries ? "weak" : "pending"; });
+  renderSteps();
+  const pass = S.types.filter((t) => t.status === "mastered").length;
+  const card = addCard("report");
+  card.append(el("h2", null, "유형별 심화 결과"));
+  card.append(el("p", "sum", "유형 " + S.types.length + "개 중 " + pass + "개를 풀었어요 · 문제 " + S.answered + "개 중 " + S.correct + "개 정답 · 질문 " + S.asks.length + "번"));
+  say("유형별 심화 결과예요. 유형 " + S.types.length + "개 중 " + pass + "개를 풀었어요.", true);
+  const ul = el("ul", "rows");
+  S.types.forEach((t) => {
+    const li = el("li");
+    const head = el("div", "rowhead");
+    const v = t.status === "mastered" ? (t.tries ? ["mid", "두 번째에 풀었어요"] : ["solid", "○ 한 번에 풀었어요"])
+      : t.status === "weak" ? ["weak", "／ 다시 연습해요"] : t.status === "skipped" ? ["", "건너뜀"] : ["", "아직 안 풀었어요"];
+    head.append(el("strong", null, t.name + (t.level ? " [" + t.level + "]" : "")), el("span", "pill " + v[0], v[1]));
+    li.append(head);
+    if (t.mis.length){
+      const m = el("ul", "mis");
+      t.mis.forEach((x) => { const it = el("li"); fillInline(it, tidy(x)); m.append(it); });
+      li.append(m);
+    }
+    ul.append(li);
+  });
+  card.append(ul);
+  saveHistory({t:Date.now(), grade:S.grade, topic:S.topic, kind:"drill", sum:"유형별 심화 · 푼 유형 " + pass + " / " + S.types.length});
+  if (!S.types.some((t) => t.status === "pending")) finishBonus();
+  pointsBlock(card);
+  const grade = S.grade, topic = S.topic;
+  moreButtons(card, [
+    ["종합 평가 보기", () => startExam({grade:grade, topic:topic})],
+    ["종합 보고서 보기", openAnalytics],
+    ["다른 단원 고르기", goSetup]
+  ]);
+  const again = S.types.filter((t) => t.status !== "mastered" || t.tries);
+  if (again.length){
+    const preset = again.map((t) => ({name:t.name, level:t.level, key:t.key, mis:t.mis.slice(0, 4)}));
+    setAction("남은 유형 다시 연습하기", () => startDrill({grade:grade, topic:topic, presetTypes:preset}));
+  }
+}
+
+/* ---------- 종합 평가: 풀이와 채점은 끝난 뒤에 한꺼번에 ---------- */
+function startExam(cfg){
+  openLesson(cfg, "exam");
+  S.exam = {qs:[], idx:0, results:[], more:null};
+  setPhase("exam");
+  const d = addCard("divider");
+  d.append(el("div", "count", "단원 전체"));
+  const h = el("h2"); h.append(el("span", null, "종합 평가")); d.append(h);
+  d.append(el("p", "goal", "기본부터 심화까지 섞여 있어요. 채점과 풀이는 다 푼 뒤에 한꺼번에 봐요."));
+  say("종합 평가예요. 채점과 풀이는 다 푼 뒤에 한꺼번에 봐요.", true);
+  examLoad();
+}
+function examPart(part){
+  const run = S.runId, X = S.exam;
+  return makeVerified(examPrompt(part, X.qs), 4, hardLevel() >= 2).then((qs) => {
+    if (run !== S.runId) return;
+    qs.forEach((q) => X.qs.push(q));
+  });
+}
+async function examLoad(){
+  const run = S.runId, X = S.exam;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait", true); wait.append(thinking("평가 문제를 만들고 검산하고 있어요. 조금 걸릴 수 있어요"));
+  try { await examPart(1); }
+  catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, examLoad); return; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  if (!X.qs.length){ showError({code:"bad_format"}, examLoad); return; }
+  X.more = examPart(2).then(() => { X.more = null; }, () => { X.more = null; });
+  examNext();
+}
+async function examNext(){
+  const run = S.runId, X = S.exam;
+  setAction(null);
+  if (X.idx >= X.qs.length){
+    if (X.more){
+      setBusy(true);
+      const wait = addCard("wait"); wait.append(thinking("다음 문제를 준비하고 있어요"));
+      await X.more;
+      if (run !== S.runId) return;
+      wait.remove(); setBusy(false);
+      examNext();
+      return;
+    }
+    examReport();
+    return;
+  }
+  const q = X.qs[X.idx];
+  const step = (res) => {
+    if (res) record(q, res, "e", q.type || "종합", levelKey(q.level, "기본"));
+    X.results.push({q:q, res:res}); X.idx++; examNext();
+  };
+  showQuestion(q, "종합 평가 " + (X.idx + 1) + "번" + (q.level ? " · " + q.level : ""), step, () => step(null), X.idx === 0, true);
+}
+function examReport(){
+  setPhase("report"); setAction(null); S.pending = null;
+  const X = S.exam;
+  const graded = X.results.filter((r) => r.res);
+  const right = graded.filter((r) => r.res.correct).length;
+  S.answered = graded.length; S.correct = right;
+  const card = addCard("report");
+  card.append(el("h2", null, "종합 평가 결과"));
+  card.append(el("p", "score", graded.length + "문제 중 " + right + "문제 정답"));
+  say("종합 평가 결과예요. " + graded.length + "문제 중 " + right + "문제를 맞혔어요.", true);
+  const levels = {};
+  graded.forEach((r) => {
+    const k = r.q.level || "기타";
+    levels[k] = levels[k] || [0, 0];
+    levels[k][1]++; if (r.res.correct) levels[k][0]++;
+  });
+  const order = ["기본", "응용", "심화"];
+  const keys = Object.keys(levels).sort((a, b) => (order.indexOf(a) + 9) % 9 - (order.indexOf(b) + 9) % 9);
+  card.append(el("p", "sum", keys.map((k) => k + " " + levels[k][0] + " / " + levels[k][1]).join(" · ") +
+    (S.flags ? " · 건너뛴 문제 " + S.flags + "개" : "")));
+  const wrong = X.results.map((r, i) => ({r:r, no:i + 1})).filter((x) => x.r.res && !x.r.res.correct);
+  const wrongTypes = [];
+  if (wrong.length){
+    card.append(el("h3", null, "틀린 문제 다시 보기"));
+    wrong.forEach((x) => {
+      const q = x.r.q, res = x.r.res;
+      const box = el("div", "review");
+      box.append(el("div", "count", x.no + "번" + (q.type ? " · " + q.type : "") + (q.level ? " · " + q.level : "")), rich(q.q));
+      if (q.fig){ const fg = drawFigure(q.fig); if (fg) box.append(fg); }
+      const dl = el("dl");
+      const row = (t, node) => { const dd = el("dd"); dd.append(node); dl.append(el("dt", null, t), dd); };
+      row("내 답", res.dontKnow ? el("span", null, "잘 모르겠어요") : inline(res.picked));
+      row("정답", inline(q.a));
+      if (res.mis) row("왜 헷갈렸을까요", inline(res.mis));
+      if (q.s) row("풀이", rich(q.s));
+      box.append(dl);
+      card.append(box);
+      if (q.type && !wrongTypes.some((t) => t.name === q.type))
+        wrongTypes.push({name:q.type, level:q.level === "기본" ? "응용" : q.level, key:"", mis:res.mis ? [res.mis] : []});
+    });
+  } else if (graded.length){
+    card.append(el("p", "note", "모두 맞혔어요."));
+  }
+  saveHistory({t:Date.now(), grade:S.grade, topic:S.topic, kind:"exam", sum:"종합 평가 · " + right + " / " + graded.length + " 정답"});
+  let earned = 0;
+  graded.forEach((r) => { if (r.res.correct) earned += PTS.base[levelKey(r.q.level, "기본")]; });
+  addPoints(earned, "종합 평가 정답", true);
+  if (graded.length) finishBonus();
+  pointsBlock(card);
+  const grade = S.grade, topic = S.topic;
+  moreButtons(card, [
+    ["종합 평가 한 번 더 보기", () => startExam({grade:grade, topic:topic})],
+    ["종합 보고서 보기", openAnalytics],
+    ["다른 단원 고르기", goSetup]
+  ]);
+  if (wrongTypes.length) setAction("틀린 유형 연습하기", () => startDrill({grade:grade, topic:topic, presetTypes:wrongTypes.slice(0, 8)}));
+}
+
+/* ---------- 학생 질문: 끼어들었다가 원래 단계로 돌아온다 ---------- */
+async function onAsk(text){
+  if (S.busy || !askAllowed() || !text) return;
+  const run = S.runId;
+  const c = currentItem();
+  S.asks.push({concept:c ? (c.title || c.name) : "", text:text});
+  setBusy(true);
+  const mine = addCard("student"); mine.textContent = text;
+  const card = addCard("tutor", true);
+  const body = el("div", "rich");
+  const wait = thinking("답을 쓰고 있어요");
+  card.append(el("div", "who", "튜터의 답"), wait, body);
+  const read = makeReader(true);
+  try {
+    const ans = await symbolPass(await callText(askPrompt(text), {tier:TIER.ask}));
+    if (run !== S.runId) return;
+    wait.remove(); renderRich(body, ans); read(ans, true);
+    S.qa.push({q:text, a:ans});
+    if (S.askPts < PTS.askMax){ S.askPts++; addPoints(PTS.ask, "질문"); }
+  } catch (e) {
+    if (run !== S.runId) return;
+    wait.remove();
+    body.textContent = errorCopy(e);
+  }
+  if (run === S.runId) setBusy(false);
+}
+
+/* ---------- 종합 보고서: 풀이 기록에서 오답률을 계산해 보여 준다 ---------- */
+const LEN_KEYS = ["짧은 문제 (60자 미만)", "중간 길이 (60~119자)", "긴 문제 (120자 이상)"];
+function lenBucket(a){ return a.n < 60 ? LEN_KEYS[0] : a.n < 120 ? LEN_KEYS[1] : LEN_KEYS[2]; }
+function hasty(a){ return a.ms > 0 && a.ms < Math.max(4000, a.n * 60); }
+function rateOf(list){ const n = list.length, w = list.filter((a) => !a.c).length; return {n:n, w:w, r:n ? w / n : 0}; }
+function groupBy(list, fn){
+  const m = {};
+  list.forEach((a) => { const k = fn(a); if (k == null || k === "") return; (m[k] = m[k] || []).push(a); });
+  return m;
+}
+function rowsOf(groups, keys){
+  return (keys || Object.keys(groups)).filter((k) => groups[k]).map((k) => { const r = rateOf(groups[k]); r.label = k; return r; });
+}
+function pct(r){ return Math.round(r * 100) + "%"; }
+function barList(title, rows, noteText){
+  const sec = el("section", "chart");
+  sec.append(el("h3", null, title));
+  if (noteText) sec.append(el("p", "fieldnote", noteText));
+  if (!rows.length){ sec.append(el("p", "fieldnote", "아직 자료가 없어요.")); return sec; }
+  const box = el("div", "bars");
+  rows.forEach((r) => {
+    const row = el("div", "bar-row" + (r.n < 5 ? " low" : ""));
+    row.title = r.label + ": " + r.w + " / " + r.n;
+    const line = el("div", "bar-line"), track = el("div", "bar-track"), fill = el("i");
+    fill.style.width = (r.w ? Math.max(r.r * 100, 2) : 0) + "%";
+    track.append(fill);
+    line.append(track, el("div", "bar-val", pct(r.r) + " (" + r.w + "/" + r.n + ")"));
+    row.append(el("div", "bar-label", r.label), line);
+    box.append(row);
+  });
+  sec.append(box);
+  return sec;
+}
+function buildStats(list){
+  const st = {all:rateOf(list)};
+  st.topics = rowsOf(groupBy(list, (a) => a.tp)).sort((a, b) => b.r - a.r || b.n - a.n).slice(0, 8);
+  st.levels = rowsOf(groupBy(list, (a) => a.lv), ["개념", "기본", "응용", "심화"]);
+  st.lens = rowsOf(groupBy(list, lenBucket), LEN_KEYS);
+  st.units = rowsOf(groupBy(list, (a) => a.u)).filter((r) => r.w > 0 && r.n >= 2).sort((a, b) => b.r - a.r || b.w - a.w).slice(0, 6);
+  st.hastyWrong = list.filter((a) => !a.c && !a.k && hasty(a)).length;
+  st.dk = list.filter((a) => a.k).length;
+  const timed = list.filter((a) => a.ms > 0);
+  st.avgSec = timed.length ? Math.round(timed.reduce((x, a) => x + a.ms, 0) / timed.length / 1000) : 0;
+  const mis = groupBy(list.filter((a) => !a.c && a.mi), (a) => a.mi);
+  st.mis = Object.keys(mis).map((k) => ({text:k, n:mis[k].length})).sort((a, b) => b.n - a.n).slice(0, 5);
+  return st;
+}
+/* 개선 방안은 정해 둔 기준으로 고른다. 숫자에서 바로 나오는 말만 한다. */
+function buildWrong(wl){
+  const n = wl.length;
+  const share = (groups, keys) => (keys || Object.keys(groups)).filter((k) => groups[k]).map((k) => ({label:k, n:n, w:groups[k].length, r:groups[k].length / n}));
+  return {n:n, won:wl.filter((x) => x.r === "극복").length, failed:wl.filter((x) => x.r === "미해결").length,
+    causes:share(groupBy(wl.filter((x) => x.e), (x) => x.e), CAUSES),
+    units:share(groupBy(wl, (x) => x.j + (x.u ? ", " + x.u : ""))).sort((a, b) => b.w - a.w).slice(0, 8)};
+}
+function buildStudy(sl){
+  const n = sl.reduce((x, r) => x + (r.n || 0), 0), w = sl.reduce((x, r) => x + (r.w || 0), 0);
+  const g = groupBy(sl.filter((r) => r.u), (r) => (r.sj || "수학") + ", " + r.u);
+  const units = Object.keys(g).map((key) => {
+    const tn = g[key].reduce((x, r) => x + (r.n || 0), 0), tw = g[key].reduce((x, r) => x + (r.w || 0), 0);
+    return {label:key, n:tn, w:tw, r:tn ? tw / tn : 0};
+  }).sort((a, b) => b.r - a.r || b.n - a.n);
+  return {days:sl.length, n:n, w:w, r:n ? w / n : 0, units:units.slice(0, 10),
+    strong:units.filter((u) => u.n >= 10 && u.r <= 0.1).map((u) => u.label), weak:units.find((u) => u.n >= 10 && u.r >= 0.25) || null};
+}
+function suggestions(st, wr, sd){
+  const out = [];
+  if (st.all.n < 10) out.push("아직 푼 문제가 " + st.all.n + "개라서 경향을 말하기에는 일러요. 10문제 넘게 풀면 더 믿을 만해져요.");
+  const short = st.lens.find((r) => r.label === LEN_KEYS[0]), long = st.lens.find((r) => r.label === LEN_KEYS[2]);
+  if (short && long && short.n >= 4 && long.n >= 4 && long.r - short.r >= 0.15)
+    out.push("긴 문제의 오답률(" + pct(long.r) + ")이 짧은 문제(" + pct(short.r) + ")보다 높아요. 문제를 소리 내어 끝까지 읽고, 구하라는 것에 표시한 다음 풀게 해 보세요. '소리 켜기'로 문제를 들으면서 읽는 것도 도움이 돼요.");
+  if (st.all.w >= 4 && st.hastyWrong / st.all.w >= 0.3)
+    out.push("틀린 문제 " + st.all.w + "개 중 " + st.hastyWrong + "개는 문제 길이에 비해 아주 빨리 답했어요. 답을 고르기 전에 문제를 한 번 더 읽는 습관을 들여 보세요.");
+  const worst = st.topics.find((r) => r.n >= 5 && r.r >= 0.4);
+  if (worst) out.push("'" + worst.label + "'의 오답률이 " + pct(worst.r) + "로 가장 높아요. 이 단원을 '개념부터 배우기'로 다시 공부해 보세요.");
+  const basic = st.levels.find((r) => r.label === "개념");
+  const hard = st.levels.filter((r) => r.label === "응용" || r.label === "심화");
+  const hn = hard.reduce((x, r) => x + r.n, 0), hw = hard.reduce((x, r) => x + r.w, 0);
+  if (basic && basic.n >= 5 && basic.r >= 0.4) out.push("개념 확인 문제에서 많이 틀려요(" + pct(basic.r) + "). 심화 문제보다 개념 설명을 다시 듣는 것이 먼저예요.");
+  else if (hn >= 5 && hw / hn >= 0.5 && (!basic || basic.r < 0.3)) out.push("개념은 잡혀 있는데 응용과 심화에서 막혀요(" + pct(hw / hn) + "). '유형별 심화 문제'로 풀이 순서를 연습해 보세요.");
+  if (st.all.n >= 10 && st.dk / st.all.n >= 0.2) out.push("'잘 모르겠어요'를 고른 문제가 " + st.dk + "개예요. 막히면 아래 질문 칸에 물어보도록 알려 주세요.");
+  if (st.mis.length && st.mis[0].n >= 2) out.push("가장 자주 보인 실수는 '" + plainLabel(st.mis[0].text) + "' (" + st.mis[0].n + "번)이에요. 이 부분을 짚어서 한 번 더 설명해 주세요.");
+  if (sd && sd.weak) out.push("문제집에서 '" + sd.weak.label + "' 단원의 오답률이 " + pct(sd.weak.r) + "예요. 아래 '문제집 공부 기록'의 버튼으로 심화 문제나 종합 평가를 풀어 한 번 더 확인해 보세요.");
+  if (sd && sd.strong.length) out.push("문제집에서 '" + sd.strong.slice(0, 3).join("', '") + "' 단원은 잘하고 있어요. 이 단원은 복습 시간을 줄여도 돼요.");
+  if (wr && wr.n >= 4){
+    const cz = (name) => { const c = wr.causes.find((x) => x.label === name); return c ? c : {w:0, r:0}; };
+    const rd = cz("문제를 잘못 읽음"), cal = cz("계산 실수"), con = cz("개념 부족"), how = cz("풀이 방법을 모름");
+    if (rd.r >= 0.3) out.push("문제집 오답 " + wr.n + "개 중 " + rd.w + "개는 문제를 잘못 읽어서 틀린 것으로 보여요. 조건과 구하는 것에 밑줄을 긋고 풀게 해 보세요.");
+    if (cal.r >= 0.3) out.push("문제집 오답 " + wr.n + "개 중 " + cal.w + "개는 계산 실수로 보여요. 풀이를 줄 맞춰 쓰고, 답을 낸 뒤 한 번 검산하는 습관이 도움이 돼요.");
+    if (con.r >= 0.4) out.push("문제집 오답 " + wr.n + "개 중 " + con.w + "개는 개념이 덜 잡혀서 틀린 것으로 보여요. 많이 틀린 단원을 '개념부터 배우기'로 다시 공부해 보세요.");
+    if (how.r >= 0.3) out.push("문제집 오답 " + wr.n + "개 중 " + how.w + "개는 풀이 방법을 몰라서 틀린 것으로 보여요. '유형별 심화 문제'로 풀이 순서를 연습해 보세요.");
+  }
+  if (!out.length) out.push("눈에 띄는 약점이 보이지 않아요. 지금처럼 꾸준히 하면 돼요.");
+  return out;
+}
+function advicePrompt(st, wr, sd){
+  const line = (rows) => rows.map((r) => r.label + " " + r.w + "/" + r.n).join(", ");
+  return "너는 학생의 공부를 돕는 선생님이다. 아래는 한 학생이 학습 앱에서 푼 선택형 문제의 통계다. 숫자는 '틀린 수/푼 수'다.\n" +
+    "전체: " + st.all.w + "/" + st.all.n + "\n단원별: " + line(st.topics) + "\n난이도별: " + line(st.levels) + "\n문제 길이별: " + line(st.lens) +
+    "\n많이 틀린 개념과 유형: " + (line(st.units) || "없음") +
+    "\n문제 길이에 비해 아주 빨리 답하고 틀린 문제: " + st.hastyWrong + "개\n'잘 모르겠어요'를 고른 문제: " + st.dk + "개\n자주 보인 실수: " +
+    (st.mis.map((m) => m.text + " (" + m.n + "번)").join("; ") || "없음") +
+    (sd && sd.n ? "\n문제집 단원별 기록(틀린 수/푼 수): " + sd.units.map((u) => u.label + " " + u.w + "/" + u.n).join(", ") : "") +
+    (wr && wr.n ? "\n문제집에서 올린 오답 " + wr.n + "개의 원인(추정): " + wr.causes.map((c) => c.label + " " + c.w + "개").join(", ") +
+      "\n문제집 오답이 나온 단원: " + wr.units.map((c) => c.label + " " + c.w + "개").join(", ") : "") +
+    "\n\n이 통계만을 근거로, 학생과 부모가 바로 해 볼 수 있는 개선 방안을 3가지 쓴다.\n" +
+    "- 통계에 없는 사실은 지어내지 않는다. 푼 수가 5개보다 적은 항목은 단정하지 않는다.\n" +
+    "- 방안마다 2문장 이내로, 다정한 존댓말(해요체)로 쓴다.\n- 마크다운 기호 없이 쓰고, 방안 사이에는 빈 줄을 넣는다.";
+}
+function renderAnalytics(){
+  const k = kid(), body = $("anBody");
+  body.textContent = ""; $("anTitle").textContent = "";
+  $("anTitle").append(el("span", null, (k ? k.name + "의 " : "") + "종합 보고서"));
+  if (!k){ body.append(el("p", "lede", "먼저 시작 화면에서 이름을 정하고 문제를 풀어 주세요.")); return; }
+  const per = document.querySelector('input[name="period"]:checked');
+  let list = ((Data.logs[k.id] || {}).a || []).slice();
+  if (per && per.value === "7"){ const from = Date.now() - 7 * 864e5; list = list.filter((a) => a.t >= from); }
+  const st = buildStats(list);
+  const tiles = el("div", "tiles");
+  [["푼 문제", st.all.n + "개"], ["정답률", st.all.n ? pct(1 - st.all.r) : "–"], ["평균 풀이 시간", st.avgSec ? st.avgSec + "초" : "–"]].forEach((x) => {
+    const t = el("div", "tile"); t.append(el("b", null, x[1]), el("span", null, x[0])); tiles.append(t);
+  });
+  body.append(tiles);
+  body.append(el("p", "fieldnote", "레벨 " + levelOf(k.points || 0).level + " · 모은 점수 " + (k.points || 0) + "점 · 끝까지 마친 수업 " + (k.done || 0) + "번"));
+  let wl = ((Data.logs[k.id] || {}).w || []).slice();
+  if (per && per.value === "7"){ const from7 = Date.now() - 7 * 864e5; wl = wl.filter((x) => x.t >= from7); }
+  const wr = buildWrong(wl);
+  let sl = ((Data.logs[k.id] || {}).s || []).slice();
+  if (per && per.value === "7"){ const fromS = Date.now() - 7 * 864e5; sl = sl.filter((x) => x.t >= fromS); }
+  const sd = buildStudy(sl);
+  if (sd.n){
+    const ss = el("section", "chart");
+    ss.append(el("h3", null, "문제집 공부 기록"));
+    ss.append(el("p", null, "기록 " + sd.days + "번 · 푼 문제 " + sd.n + "개 중 " + sd.w + "개 오답 (오답률 " + pct(sd.r) + ")"));
+    if (sd.strong.length) ss.append(el("p", null, "잘하는 단원: " + sd.strong.join(", ")));
+    ss.append(el("p", "fieldnote", "적어 준 쪽, 푼 문제 수, 틀린 번호로 계산한 실제 오답률이에요. 잘하는 단원은 10문제 이상 풀고 오답률이 10% 이하인 단원이에요."));
+    body.append(ss);
+    body.append(barList("문제집 단원별 오답률", sd.units));
+    if (sd.weak){
+      const rc = el("section", "chart");
+      rc.append(el("p", null, "'" + sd.weak.label + "' 단원을 앱 문제로 한 번 더 확인해 보세요."));
+      recheck(rc, UNITS[Data.main.grade] ? Data.main.grade : "중2", sd.weak.label, []);
+      body.append(rc);
+    }
+  }
+  if (!st.all.n && !wr.n && !sd.n){ body.append(el("p", "lede", "이 기간에 푼 문제가 없어요. 문제를 풀면 여기에 기록이 쌓여요.")); return; }
+  if (wr.n){
+    const ws = el("section", "chart");
+    ws.append(el("h3", null, "문제집 오답"));
+    ws.append(el("p", null, "올린 오답 " + wr.n + "개 중 " + wr.won + "개는 비슷한 문제로 극복했어요." + (wr.failed ? " " + wr.failed + "개는 풀이가 답지와 맞지 않아 설명하지 않았어요." : "")));
+    ws.append(el("p", "fieldnote", "문제집에서 올린 오답만 센 것이라, 푼 문제 전체에 대한 오답률은 아니에요. 원인은 AI가 아이의 답과 풀이를 보고 추정한 것이에요."));
+    body.append(ws);
+    body.append(barList("문제집 오답의 원인", wr.causes));
+    body.append(barList("문제집 오답이 나온 단원", wr.units));
+  }
+  body.append(barList("단원별 오답률", st.topics));
+  body.append(barList("난이도별 오답률", st.levels));
+  body.append(barList("문제 길이별 오답률", st.lens, "문제 글이 길수록 더 틀리는지 봐요. 길이는 문제를 소리 내어 읽을 때의 글자 수예요."));
+  body.append(barList("많이 틀린 개념과 유형", st.units, "두 문제 이상 푼 것 가운데 오답률이 높은 순서예요."));
+
+  const habit = el("section", "chart");
+  habit.append(el("h3", null, "풀이 습관"));
+  habit.append(el("p", null, "틀린 문제 " + st.all.w + "개 중 " + st.hastyWrong + "개는 문제 길이에 비해 아주 빨리 답했어요."));
+  habit.append(el("p", null, "'잘 모르겠어요'를 고른 문제는 " + st.dk + "개예요."));
+  body.append(habit);
+
+  if (st.mis.length){
+    const ms = el("section", "chart");
+    ms.append(el("h3", null, "자주 보인 실수"));
+    const ul = el("ul", "plainlist");
+    st.mis.forEach((m) => { const li = el("li"); fillInline(li, tidy(m.text)); li.append(document.createTextNode(" (" + m.n + "번)")); ul.append(li); });
+    ms.append(ul); body.append(ms);
+  }
+
+  const fix = el("section", "chart");
+  fix.append(el("h3", null, "개선 방안"));
+  const ul = el("ul", "plainlist");
+  suggestions(st, wr, sd).forEach((x) => ul.append(el("li", null, x)));
+  fix.append(ul);
+  if (sample && st.all.n + wr.n + sd.n >= 10){
+    const btn = el("button", "secondary", "AI에게 맞춤 조언 받기"); btn.type = "button";
+    const box = el("div", "advice"); box.hidden = true;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; box.hidden = false; box.textContent = "";
+      box.append(thinking("기록을 보고 조언을 쓰고 있어요"));
+      try {
+        const text = await callText(advicePrompt(st, wr, sd), {tier:"default"});
+        box.textContent = "";
+        box.append(el("div", "fieldnote", "AI가 위 숫자를 보고 쓴 조언이에요. 참고용으로 봐 주세요."), rich(text));
+      } catch (e) { box.textContent = errorCopy(e); btn.disabled = false; }
+    });
+    fix.append(btn, box);
+  }
+  body.append(fix);
+
+  const qc = Data.main.qc, qs = el("section", "chart");
+  qs.append(el("h3", null, "검산 기록"));
+  qs.append(el("p", null, "만든 문제 " + qc.made + "개 중 " + qc.dropped + "개는 검산에서 답이 맞지 않아 내지 않았어요."));
+  qs.append(el("p", null, "검토한 설명 " + qc.expl + "개 중 " + qc.fixed + "개는 고친 뒤에 보여 줬어요."));
+  qs.append(el("p", null, "아이들이 이상하다고 표시한 문제는 " + qc.flags + "개예요."));
+  qs.append(el("p", null, "기호 표기에 문제가 있던 글과 문제는 " + (qc.sym || 0) + "개예요. 글 " + (qc.symFix || 0) + "개는 고쳐서 보여 줬고, 문제는 내지 않았어요."));
+  qs.append(el("p", null, "문제집 오답 " + (qc.photo || 0) + "개 중 " + (qc.photoFail || 0) + "개는 제 풀이가 답지와 맞지 않아 설명하지 않았어요."));
+  body.append(qs);
+}
+function openAnalytics(){
+  S.runId++; S.busy = false; S.phase = "setup"; S.pending = null;
+  stopSpeech();
+  ["setup", "lesson", "top", "dock"].forEach((id) => { $(id).hidden = true; });
+  $("analytics").hidden = false; $("analytics").scrollTop = 0;
+  renderAnalytics();
+  const id = Data.main.kid;
+  pullLog(id).then(() => { if (!$("analytics").hidden && Data.main.kid === id) renderAnalytics(); });
+}
+function renderKids(){
+  const box = $("kidChips"); box.textContent = "";
+  Data.main.kids.forEach((k) => box.append(chip("kid", k.id, k.name, k.id === Data.main.kid)));
+  box.hidden = !Data.main.kids.length;
+  const k = kid(), sum = $("kidSummary");
+  sum.textContent = "";
+  if (k){
+    const lv = levelOf(k.points || 0);
+    const alive = k.lastDay === dayStr(new Date()) || k.lastDay === dayStr(new Date(Date.now() - 864e5));
+    sum.append(el("div", "kidline", "레벨 " + lv.level + " · " + (k.points || 0) + "점" + (alive && k.streak > 1 ? " · 연속 " + k.streak + "일" : "")));
+    const m = el("div", "meter"), f = el("i");
+    f.style.width = Math.round(lv.frac * 100) + "%"; m.append(f);
+    m.title = "다음 레벨까지 " + lv.left + "점";
+    sum.append(m, el("div", "fieldnote", "다음 레벨까지 " + lv.left + "점"));
+    const lg = Data.logs[k.id] || {};
+    sum.append(el("div", "fieldnote", "자동으로 저장된 기록: 앱 문제 " + (lg.a || []).length + "개 · 문제집 오답 " + (lg.w || []).length + "개 · 공부 기록 " + (lg.s || []).length + "번"));
+  }
+  $("kidName").placeholder = Data.main.kids.length ? "다른 이름 추가" : "이름이나 별명을 적어요";
+  showPoints();
+}
+function onDataChanged(){
+  Voice.on = Voice.mode !== "none" && Data.main.voice === true;
+  voiceUI();
+  renderSetup();
+}
+
+/* ---------- 시작 화면 ---------- */
+function goSetup(){
+  S.runId++; S.busy = false; S.phase = "setup"; S.pending = null;
+  stopSpeech();
+  $("lesson").hidden = true; $("top").hidden = true; $("dock").hidden = true; $("analytics").hidden = true;
+  $("setup").hidden = false;
+  renderKids();
+  renderHistory();
+}
+function chip(group, value, label, checked){
+  const l = el("label");
+  const i = el("input"); i.type = "radio"; i.name = group; i.value = value; i.id = group + "-" + value.replace(/[^0-9A-Za-z가-힣]/g, "");
+  i.checked = !!checked;
+  l.append(i, el("span", null, label));
+  return l;
+}
+function subjNow(){ return SUBJECTS.find((x) => x.id === Data.main.subj) || SUBJECTS[0]; }
+function gradeNow(){ const g = document.querySelector('input[name="grade"]:checked'); return g ? g.value : Data.main.grade; }
+function tbKey(subj, grade){ return subj + "|" + grade; }
+function unitsFor(subj, grade){
+  const mine = Data.main.tb[tbKey(subj, grade)];
+  if (Array.isArray(mine) && mine.length) return mine;
+  if (subj === "수학") return UNITS[grade] || [];
+  return UNITS_MORE[tbKey(subj, grade)] || [];
+}
+/* 단원 목록을 화면에 그릴 묶음으로 푼다: [{h:묶음 제목, items:[{v:수업에 넘기는 이름, label:보이는 이름}]}] */
+function unitGroups(list){
+  const out = []; let loose = null;
+  const item = (x, p) => {
+    const label = Array.isArray(x) ? String(x[0]) : String(x), v = Array.isArray(x) ? String(x[1]) : String(x);
+    return {v: p ? p + " - " + v : v, label: label};
+  };
+  (Array.isArray(list) ? list : []).forEach((x) => {
+    if (x && typeof x === "object" && !Array.isArray(x)){
+      loose = null;
+      const items = [];
+      if (x.p) items.push({v:String(x.p), label:"단원 전체"});
+      (Array.isArray(x.u) ? x.u : []).forEach((u) => items.push(item(u, x.p)));
+      if (items.length) out.push({h:String(x.h || ""), items:items});
+      return;
+    }
+    if (!loose){ loose = {h:"", items:[]}; out.push(loose); }
+    loose.items.push(item(x, ""));
+  });
+  return out;
+}
+function parseUnits(text){
+  const out = [];
+  String(text || "").split("\n").forEach((ln) => {
+    let u = plainLabel(ln).replace(/^[\s\-*·•]+/, "").replace(/^(?:[IVXⅠ-Ⅻ]+|\d{1,2})\s*[.)]\s*/, "").replace(/\s+\d{1,3}$/, "").trim();
+    if (!u || /읽을 수 없음/.test(u)) return;
+    u = u.slice(0, 30);
+    if (out.indexOf(u) < 0) out.push(u);
+  });
+  return out.slice(0, 30);
+}
+function tbPrompt(){
+  return "첨부한 사진은 교과서의 차례다. 단원 이름을 읽는다.\n" +
+    "- 큰 단원 아래에 중단원이 있으면 중단원 이름을 쓰고, 없으면 큰 단원 이름을 쓴다. 더 작은 소단원과 활동 이름은 쓰지 않는다.\n" +
+    "- 차례에 나온 순서대로, 한 줄에 단원 이름 하나만 쓴다. 번호와 쪽 번호는 뺀다.\n" +
+    "- 부록, 정답, 찾아보기는 뺀다. 보이지 않는 내용을 지어내지 않는다.\n- 차례를 읽을 수 없으면 '읽을 수 없음' 한 줄만 쓴다.";
+}
+function renderUnits(grade){
+  const sj = subjNow().id, key = tbKey(sj, grade);
+  const box = $("unitChips"); box.textContent = "";
+  const list = unitsFor(sj, grade), groups = unitGroups(list);
+  const all = []; groups.forEach((g) => g.items.forEach((it) => all.push(it.v)));
+  const pick = sj === "수학" && all.indexOf(DEFAULT_UNIT[grade]) >= 0 ? DEFAULT_UNIT[grade] : all[0];
+  groups.forEach((g) => {
+    if (g.h) box.append(el("p", "chiphead", g.h));
+    g.items.forEach((it) => box.append(chip("unit", it.v, it.label, it.v === pick)));
+  });
+  const mine = Array.isArray(Data.main.tb[key]) && Data.main.tb[key].length > 0;
+  $("unitLegend").textContent = "오늘 배울 " + sj + " 단원";
+  $("unitNote").textContent = mine ? "교과서 차례에서 등록한 단원이에요."
+    : list.length ? (UNIT_NOTE[key] ? UNIT_NOTE[key] + " 다른 책을 쓰면 차례를 등록해 그 책의 단원으로 바꿀 수 있어요." : "교육과정의 큰 단원 기준이에요. 교과서 차례를 등록하면 그 책의 단원으로 바뀌어요.")
+    : "이 과목과 학년은 아직 단원 목록이 없어요. 교과서 차례를 사진으로 등록하거나, 아래 칸에 배울 내용을 직접 적어 주세요.";
+  $("bookNote").textContent = SCHOOL_BOOKS[key] ? "2026학년도 학교 교과서: " + SCHOOL_BOOKS[key] : "";
+  $("tbText").hidden = true; $("tbSave").hidden = true; $("tbMsg").textContent = ""; $("tbReset").hidden = !mine;
+}
+function renderSubjects(){
+  const box = $("subjChips"); box.textContent = "";
+  SUBJECTS.forEach((x) => box.append(chip("subj", x.id, x.id, x.id === subjNow().id)));
+}
+$("subjChips").addEventListener("change", (e) => {
+  if (!e.target || e.target.name !== "subj") return;
+  Data.main.subj = e.target.value; touchMain();
+  renderUnits(gradeNow()); modeUI();
+});
+$("tbFile").addEventListener("change", async () => {
+  const inp = $("tbFile"), f = inp.files && inp.files[0];
+  if (!f) return;
+  if (!sample){ $("tbMsg").textContent = errorCopy({code:"unavailable"}); return; }
+  inp.disabled = true; $("tbMsg").textContent = "차례를 읽고 있어요…";
+  try {
+    const list = parseUnits(await callText(tbPrompt(), {tier:TIER.hard, images:[f]}));
+    $("tbMsg").textContent = list.length ? "읽은 단원이에요. 틀린 곳은 고친 뒤 저장해 주세요." : "차례를 읽지 못했어요. 다른 사진을 올리거나 아래에 직접 적어 주세요.";
+    $("tbText").value = list.join("\n"); $("tbText").hidden = false; $("tbSave").hidden = false;
+  } catch (e) { $("tbMsg").textContent = errorCopy(e); }
+  inp.disabled = false; inp.value = "";
+});
+$("tbSave").addEventListener("click", () => {
+  const list = parseUnits($("tbText").value);
+  if (!list.length){ $("tbMsg").textContent = "한 줄에 단원 이름 하나씩 적어 주세요."; return; }
+  Data.main.tb[tbKey(subjNow().id, gradeNow())] = list; touchMain();
+  renderUnits(gradeNow());
+  $("tbMsg").textContent = "단원 " + list.length + "개를 저장했어요.";
+});
+$("tbReset").addEventListener("click", () => {
+  delete Data.main.tb[tbKey(subjNow().id, gradeNow())]; touchMain();
+  renderUnits(gradeNow());
+});
+function renderHistory(){
+  const hist = Data.main.history.filter((h) => !h.kid || h.kid === Data.main.kid);
+  const sec = $("history"), ul = $("historyList");
+  ul.textContent = "";
+  if (!Array.isArray(hist) || !hist.length){ sec.hidden = true; return; }
+  sec.hidden = false;
+  hist.slice(0, 5).forEach((h) => {
+    const li = el("li");
+    const d = new Date(h.t);
+    const cs = Array.isArray(h.concepts) ? h.concepts : [];
+    const solid = cs.filter((c) => c.verdict === "solid").length;
+    li.append(
+      el("span", "when", d.getFullYear() + "." + (d.getMonth() + 1) + "." + d.getDate() + " · " + gradeName(h.grade)),
+      el("span", null, String(h.topic || "") + " · " + (h.sum ? String(h.sum) : "익힌 개념 " + solid + " / " + cs.length))
+    );
+    ul.append(li);
+  });
+}
+function priorFor(grade, topic){
+  const hist = Data.main.history.filter((h) => !h.kid || h.kid === Data.main.kid);
+  if (!Array.isArray(hist)) return "";
+  const h = hist.find((x) => x.grade === grade && x.topic === topic && Array.isArray(x.concepts));
+  if (!h || !Array.isArray(h.concepts)) return "";
+  const parts = [];
+  h.concepts.forEach((c) => {
+    if (c.verdict === "solid") return;
+    parts.push(c.title + (c.mis && c.mis.length ? " (" + c.mis.join("; ") + ")" : ""));
+  });
+  return clip(parts.join(" / "), 600);
+}
+
+function renderSetup(){
+  const g = UNITS[Data.main.grade] ? Data.main.grade : "중2";
+  $("gradeChips").textContent = "";
+  GRADES.forEach((x) => $("gradeChips").append(chip("grade", x.id, x.id, x.id === g)));
+  renderSubjects();
+  renderUnits(g);
+  $("strictCheck").checked = Data.main.strict !== false;
+  const md = ["photo", "learn", "drill", "exam"].indexOf(Data.main.mode) >= 0 ? Data.main.mode : "photo";
+  $("mode-" + md).checked = true;
+  $("hard-" + hardLevel()).checked = true;
+  modeUI();
+  renderKids();
+  renderHistory();
+}
+function modeUI(){
+  const m = document.querySelector('input[name="mode"]:checked');
+  let v = m ? m.value : "photo";
+  const passage = subjNow().passage === true;
+  ["drill", "exam"].forEach((k) => { $("mode-" + k).parentNode.hidden = passage; });
+  if (passage && (v === "drill" || v === "exam")){ v = "photo"; $("mode-photo").checked = true; }
+  $("photoFields").hidden = v !== "photo";
+  $("unitFields").hidden = v === "photo";
+  $("modeNote").textContent = v === "photo" ? "문제집에서 틀린 문제의 사진과 답지의 정답만 올리면 돼요. 왜 틀렸는지 찾고 개념을 설명한 뒤 비슷한 문제로 확인해요."
+    : v === "learn" ? (passage ? "지문 없이 개념과 용어를 설명하고 확인 문제를 내요. 지문이 있는 문제는 문제집 공부에서 사진으로 올려요." : "튜터가 개념을 설명하고 확인 문제를 내요.")
+    : "심화 문제와 종합 평가는 문제를 만든 뒤 한 번 더 검산해서, 처음에 1~2분쯤 걸릴 수 있어요.";
+  if (v === "photo" && passage) $("modeNote").textContent = "국어, 사회, 역사는 문제집 사진으로 공부해요. 지문은 사진에서 읽고, 앱은 새 지문을 만들지 않아요. 틀린 문제의 사진과 답지의 정답을 올려 주세요.";
+  $("hardField").hidden = !(v === "drill" || v === "exam");
+}
+renderSetup();
+$("modeChips").addEventListener("change", modeUI);
+$("hardChips").addEventListener("change", (e) => { if (e.target && e.target.name === "hard"){ Data.main.hard = Number(e.target.value); touchMain(); } });
+$("kidChips").addEventListener("change", (e) => {
+  if (!e.target || e.target.name !== "kid") return;
+  Data.main.kid = e.target.value; touchMain();
+  renderKids(); renderHistory(); modeUI();
+  pullLog(Data.main.kid).then(() => { if (S.phase === "setup") renderKids(); });
+});
+$("kidAdd").addEventListener("click", () => {
+  if (addKid($("kidName").value)){ $("kidName").value = ""; renderKids(); renderHistory(); pullLog(Data.main.kid); }
+});
+$("strictCheck").addEventListener("change", (e) => { Data.main.strict = !!e.target.checked; touchMain(); });
+$("reportBtn").addEventListener("click", openAnalytics);
+$("anBack").addEventListener("click", goSetup);
+$("anPeriod").addEventListener("change", renderAnalytics);
+$("gradeChips").addEventListener("change", (e) => { if (e.target && e.target.name === "grade") renderUnits(e.target.value); });
+
+$("startBtn").addEventListener("click", async () => {
+  const btn = $("startBtn");
+  const g = document.querySelector('input[name="grade"]:checked');
+  const u = document.querySelector('input[name="unit"]:checked');
+  const custom = $("customTopic").value.trim();
+  const grade = g ? g.value : "중2";
+  const sj = subjNow().id;
+  const what = custom || (u ? u.value : "");
+  const mm = document.querySelector('input[name="mode"]:checked');
+  $("noUnit").hidden = true;
+  if (!what && mm && mm.value !== "photo"){ $("noUnit").hidden = false; return; }
+  const topic = SUBJECTS.some((x) => what.indexOf(x.id + ",") === 0) ? what : sj + ", " + what;
+  btn.disabled = true; btn.textContent = "연결하는 중…";
+  await sampleReady;
+  btn.disabled = false; btn.textContent = "수업 시작";
+  if (!sample){ $("noSample").hidden = false; return; }
+  const nm = $("kidName").value.trim();
+  if (nm){ addKid(nm); $("kidName").value = ""; }
+  if (!kid()) addKid("나");
+  Data.main.grade = grade; touchMain();
+  pullLog(Data.main.kid);
+  const m = document.querySelector('input[name="mode"]:checked');
+  const mode = m ? m.value : "photo";
+  Data.main.mode = mode; touchMain();
+  if (mode === "photo"){
+    const lim = await sample.limits().catch(() => null);
+    if (!lim || !lim.images){ $("noImages").hidden = false; return; }
+    if (lim.images.mediaTypes && lim.images.mediaTypes.length) photoAccept = lim.images.mediaTypes.join(",");
+    startPhoto({grade:grade});
+    return;
+  }
+  if (mode === "drill") startDrill({grade:grade, topic:topic});
+  else if (mode === "exam") startExam({grade:grade, topic:topic});
+  else startLesson({grade:grade, topic:topic, prior:priorFor(grade, topic)});
+});
+actionBtn.addEventListener("click", () => {
+  if (S.busy || !actionHandler) return;
+  const h = actionHandler;
+  h();
+});
+$("askForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = askInput.value.trim();
+  if (!t || S.busy || !askAllowed()) return;
+  askInput.value = "";
+  onAsk(t);
+});
+$("voiceBtn").addEventListener("click", () => setVoice(!Voice.on));
+$("voiceCheck").addEventListener("change", (e) => setVoice(e.target.checked));
+$("stopVoiceBtn").addEventListener("click", stopSpeech);
+let quitArmed = 0;
+$("quitBtn").addEventListener("click", () => {
+  const btn = $("quitBtn");
+  if (S.phase === "report" || Date.now() - quitArmed < 4000){
+    quitArmed = 0; btn.textContent = "처음으로";
+    goSetup();
+    return;
+  }
+  quitArmed = Date.now();
+  btn.textContent = "한 번 더 누르면 수업을 끝내요";
+  setTimeout(() => { if (quitArmed && Date.now() - quitArmed >= 3900){ quitArmed = 0; btn.textContent = "처음으로"; } }, 4000);
+});
+
+/* 점검용: 순수 함수만 밖에서 부를 수 있게 둔다 */
+(async () => {
+  let db = null, uid = null;
+  try {
+    if (window.claude && typeof window.claude.use === "function"){
+      db = await window.claude.use("db");
+      const user = await window.claude.use("user");
+      uid = user && typeof user.id === "function" ? await user.id() : null;
+    }
+  } catch (e) { db = null; }
+  if (!db || !uid){ Data.sync = "local"; syncNote(); return; }
+  Data.remote = db; Data.uid = String(uid);
+  try {
+    const snap = await Promise.race([docRef("tutor").get(), new Promise((_, rej) => setTimeout(() => rej({code:"timeout"}), 10000))]);
+    const r = snap && snap.exists ? snap.data() : null;
+    if (r && (r.rev || 0) > (Data.main.rev || 0)){
+      if (S.phase === "setup"){ Data.main = fixMain(JSON.parse(JSON.stringify(r))); saveLocal(); onDataChanged(); }
+    } else if (Data.main.rev) queueWrite("tutor");
+    Data.sync = "cloud";
+  } catch (e) { Data.sync = "local"; }
+  syncNote();
+  pullLog(Data.main.kid).then(() => { if (S.phase === "setup") renderKids(); });
+})();
+
+window.__tutor = {tidy:tidy, symbolIssues:symbolIssues, plainLabel:plainLabel, drawFigure:drawFigure, renderRich:renderRich, hardRules:hardRules, unitFor:unitFor, parseToc:parseToc, buildStudy:buildStudy, buildWrong:buildWrong, data:() => Data, buildStats:buildStats, suggestions:suggestions, parseQuestions:parseQuestions, parsePlan:parsePlan, parseTagged:parseTagged, speakable:speakable, parseTypes:parseTypes, parseVerify:parseVerify};
+})();
+</script>
+</body>
+</html>
