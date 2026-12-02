@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="katex/katex.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Math&display=swap" rel="stylesheet">
 <style>
@@ -111,6 +112,8 @@ legend{font-family:var(--display);font-size:22px;padding:0;margin-bottom:8px}
 .rich p{margin:0 0 .8em;max-width:34em}
 .rich p:last-child{margin-bottom:0}
 .math{white-space:nowrap}
+.math .katex{font-size:1.12em}
+.math .katex-display{margin:.5em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
 math{font-size:1.08em;font-family:"Noto Sans Math","STIX Two Math","Cambria Math",math,serif}
 
 .divider{border-top:2px solid var(--ink);padding-top:12px}
@@ -787,7 +790,7 @@ window.__app = {sample:sample, cfg:cfg, usage:usage, imageBlock:imageBlock};
 })();
 
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="katex/katex.min.js"></script>
 <script>
 (function(){
 "use strict";
@@ -1169,11 +1172,27 @@ function texToPlain(tex){
        .replace(/\\(?:left|right)/g, "").replace(/\\[A-Za-z]+/g, " ").replace(/[{}\\]/g, "");
   return s.replace(/\s+/g, " ").trim();
 }
+/* 수식 스타일(katex.css)이 실린 화면에서는 KaTeX가 직접 그린다. 브라우저의 MathML에 맡기면
+   수식 글꼴이 없는 기기에서 윗줄, 화살표 같은 기호가 글자와 겹친다. 스타일이 없을 때만 MathML로 그린다. */
+let katexCss = null;
+function katexOut(){
+  if (katexCss === null && document.body){
+    try {
+      const probe = document.createElement("span"); probe.className = "katex"; probe.style.cssText = "position:absolute;visibility:hidden";
+      document.body.appendChild(probe);
+      katexCss = /KaTeX_Main/i.test(getComputedStyle(probe).fontFamily || "");
+      probe.remove();
+      /* 스타일이 늦게 실릴 수 있으니, 화면이 뜬 직후에는 "없다"로 굳히지 않는다 */
+      if (!katexCss && !(window.performance && performance.now() > 6000)) { katexCss = null; return "mathml"; }
+    } catch (e) { katexCss = false; }
+  }
+  return katexCss ? "htmlAndMathml" : "mathml";
+}
 function mathNode(tex, display){
   const sp = el("span", "math");
   try {
     if (window.katex){
-      window.katex.render(tex.trim(), sp, {throwOnError:true, output:"mathml", displayMode:display, strict:"ignore"});
+      window.katex.render(tex.trim(), sp, {throwOnError:true, output:katexOut(), displayMode:display, strict:"ignore"});
       return sp;
     }
   } catch (e) {}
@@ -1336,7 +1355,52 @@ function drawFigure(text){
   const X = (x) => ox + (x - bx0) * sx, Y = (y) => H - oy - (y - by0) * sy;
   const r1 = (v) => Math.round(v * 10) / 10;
   const svg = mk("svg", {viewBox:"0 0 " + W + " " + H, role:"img", "aria-label":"그림"});
-  const label = (x, y, s, cls) => { const t = mk("text", {x:r1(x), y:r1(y), "text-anchor":"middle", "dominant-baseline":"middle"}, cls); t.textContent = s; svg.appendChild(t); };
+  const drawText = (x, y, s, cls) => { const t = mk("text", {x:r1(x), y:r1(y), "text-anchor":"middle", "dominant-baseline":"middle"}, cls); t.textContent = s; svg.appendChild(t); return t; };
+  /* 글자 놓기: 후보 자리마다 다른 글자, 선, 점과 겹치는 정도를 따져 가장 덜 겹치는 자리에 놓는다. */
+  const FS = 12, FT = 10;
+  const tw = (str, fs) => { let w = 0; for (const ch of String(str)) w += ch.charCodeAt(0) > 0x2e7f ? fs : fs * 0.6; return w + 3; };
+  const boxAt = (x, y, str, fs) => { const w = tw(str, fs), h = fs * 1.3; return {x0:x - w / 2, y0:y - h / 2, x1:x + w / 2, y1:y + h / 2}; };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const lines = [], placed = [], ticks = [], queue = [];   /* lines: 글자가 피할 선과 점 {ax, ay, bx, by, w:벌점} */
+  const avoid = (ax, ay, bx, by, w) => { if ([ax, ay, bx, by].every(isFinite)) lines.push({ax:ax, ay:ay, bx:bx, by:by, w:w}); };
+  const crosses = (l, b) => {
+    let t0 = 0, t1 = 1; const dx = l.bx - l.ax, dy = l.by - l.ay;
+    const clip = (pp, q) => { if (Math.abs(pp) < 1e-9) return q >= 0; const r = q / pp; if (pp < 0){ if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
+    return clip(-dx, l.ax - b.x0) && clip(dx, b.x1 - l.ax) && clip(-dy, l.ay - b.y0) && clip(dy, b.y1 - l.ay);
+  };
+  const costOf = (b) => {
+    let c = 0;
+    placed.forEach((q) => { if (hit(b, q)) c += 100; });
+    lines.forEach((l) => { if (crosses(l, b)) c += l.w; });
+    const over = Math.max(0, 2 - b.x0) + Math.max(0, b.x1 - (W - 2)) + Math.max(0, 2 - b.y0) + Math.max(0, b.y1 - (H - 2));
+    if (over > 0) c += 60 + over * 6;
+    return c;
+  };
+  const ring = (pt, base, dists, str) => {
+    const out = [], wide = Math.max(0, tw(str, FS) / 2 - FS / 2);
+    dists.forEach((d) => [0, 1, -1, 2, -2, 3, -3, 4].forEach((k) => { const t = base + k * Math.PI / 4; out.push({x:pt.x + Math.cos(t) * (d + wide * Math.abs(Math.cos(t))), y:pt.y + Math.sin(t) * d}); }));
+    return out;
+  };
+  const want = (str, cands, pri) => { if (str && cands.length) queue.push({s:String(str), cands:cands, pri:pri}); };
+  const tick = (x, y, str) => {
+    const b = boxAt(x, y, str, FT);
+    if (b.x0 < 0 || b.x1 > W || b.y0 < 0 || b.y1 > H || ticks.some((t) => hit(t.b, b))) return;
+    ticks.push({b:b, node:drawText(x, y, str, "tick")});
+  };
+  const flush = () => {
+    queue.sort((a, b) => a.pri - b.pri);
+    queue.forEach((q) => {
+      let best = null, bc = Infinity;
+      q.cands.forEach((pt, i) => { const b = boxAt(pt.x, pt.y, q.s, FS), c = costOf(b) + i * 0.6; if (c < bc){ bc = c; best = {pt:pt, b:b}; } });
+      const b = best.b; let dx = 0, dy = 0;
+      if (b.x0 < 2) dx = 2 - b.x0; else if (b.x1 > W - 2) dx = W - 2 - b.x1;
+      if (b.y0 < 2) dy = 2 - b.y0; else if (b.y1 > H - 2) dy = H - 2 - b.y1;
+      placed.push({x0:b.x0 + dx, y0:b.y0 + dy, x1:b.x1 + dx, y1:b.y1 + dy});
+      drawText(best.pt.x + dx, best.pt.y + dy, q.s);
+    });
+    /* 눈금 숫자는 덜 중요하므로, 다른 글자와 겹치면 눈금 숫자를 지운다 */
+    ticks.forEach((t) => { if (placed.some((q) => hit(t.b, q))) t.node.remove(); });
+  };
 
   if (axes){
     const step = (range) => { const raw = range / 10; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
@@ -1347,18 +1411,20 @@ function drawFigure(text){
     svg.appendChild(mk("line", {x1:r1(X(bx0)), y1:r1(Y(ay)), x2:r1(X(bx1)), y2:r1(Y(ay))}, "axis"));
     svg.appendChild(mk("line", {x1:r1(X(ax)), y1:r1(Y(by0)), x2:r1(X(ax)), y2:r1(Y(by1))}, "axis"));
     const fmt = (v) => String(Math.round(v * 100) / 100);
-    for (let x = Math.ceil(bx0 / stx) * stx; x <= bx1 + 1e-9; x += stx) if (Math.abs(x) > 1e-9) label(X(x), Y(ay) + 11, fmt(x), "tick");
-    for (let y = Math.ceil(by0 / sty) * sty; y <= by1 + 1e-9; y += sty) if (Math.abs(y) > 1e-9) label(X(ax) - 11, Y(y), fmt(y), "tick");
-    label(X(bx1) + 12, Y(ay), "x", "tick"); label(X(ax), Y(by1) - 11, "y", "tick"); label(X(ax) - 9, Y(ay) + 11, "O", "tick");
+    tick(X(bx1) + 12, Y(ay), "x"); tick(X(ax), Y(by1) - 11, "y"); tick(X(ax) - 9, Y(ay) + 11, "O");
+    for (let x = Math.ceil(bx0 / stx) * stx; x <= bx1 + 1e-9; x += stx) if (Math.abs(x) > 1e-9) tick(X(x), Y(ay) + 11, fmt(x));
+    for (let y = Math.ceil(by0 / sty) * sty; y <= by1 + 1e-9; y += sty) if (Math.abs(y) > 1e-9) tick(X(ax) - 4 - tw(fmt(y), FT) / 2, Y(y), fmt(y));
+    avoid(X(bx0), Y(ay), X(bx1), Y(ay), 5); avoid(X(ax), Y(by0), X(ax), Y(by1), 5);
     const id = "figclip" + (++figSeq);
     const cp = mk("clipPath", {id:id}); cp.appendChild(mk("rect", {x:r1(X(bx0)), y:r1(Y(by1)), width:r1((bx1 - bx0) * sx), height:r1((by1 - by0) * sy)})); svg.appendChild(cp);
     F.graphs.forEach((g) => {
-      let d = "", pen = false;
+      let d = "", pen = false, prev = null;
       const pad = (by1 - by0);
       for (let k = 0; k <= 240; k++){
         const x = bx0 + (bx1 - bx0) * k / 240, y = g.f(x);
-        if (!isFinite(y) || y < by0 - pad || y > by1 + pad){ pen = false; continue; }
+        if (!isFinite(y) || y < by0 - pad || y > by1 + pad){ pen = false; prev = null; continue; }
         d += (pen ? "L" : "M") + r1(X(x)) + " " + r1(Y(y)) + " "; pen = true;
+        if (k % 6 === 0){ const cur = {x:X(x), y:Y(y)}; if (prev) avoid(prev.x, prev.y, cur.x, cur.y, 9); prev = cur; }
       }
       if (d) svg.appendChild(mk("path", {d:d.trim(), "clip-path":"url(#" + id + ")"}, "curve"));
     });
@@ -1367,15 +1433,23 @@ function drawFigure(text){
   const cen = {x:W / 2, y:H / 2};
   if (F.order.length){ cen.x = F.order.reduce((a, n) => a + px[n].x, 0) / F.order.length; cen.y = F.order.reduce((a, n) => a + px[n].y, 0) / F.order.length; }
   const away = (p, d) => { let vx = p.x - cen.x, vy = p.y - cen.y; const L = Math.hypot(vx, vy); if (L < 1e-6){ vx = 0; vy = -1; } else { vx /= L; vy /= L; } return {x:p.x + vx * d, y:p.y + vy * d}; };
-  F.circles.forEach((c) => { const o = px[c.o]; svg.appendChild(mk("ellipse", {cx:r1(o.x), cy:r1(o.y), rx:r1(c.r * sx), ry:r1(c.r * sy)}, "shape")); });
+  F.circles.forEach((c) => {
+    const o = px[c.o]; svg.appendChild(mk("ellipse", {cx:r1(o.x), cy:r1(o.y), rx:r1(c.r * sx), ry:r1(c.r * sy)}, "shape"));
+    for (let k = 0; k < 24; k++){ const t1 = k * Math.PI / 12, t2 = (k + 1) * Math.PI / 12; avoid(o.x + c.r * sx * Math.cos(t1), o.y + c.r * sy * Math.sin(t1), o.x + c.r * sx * Math.cos(t2), o.y + c.r * sy * Math.sin(t2), 10); }
+  });
   F.segs.forEach((s) => {
     const a = px[s.a], b = px[s.b];
     svg.appendChild(mk("line", {x1:r1(a.x), y1:r1(a.y), x2:r1(b.x), y2:r1(b.y)}, "shape" + (s.dash ? " dash" : "")));
+    avoid(a.x, a.y, b.x, b.y, 14);
     if (s.label){
       const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2};
       let nx = -(b.y - a.y), ny = b.x - a.x; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
       if ((m.x - cen.x) * nx + (m.y - cen.y) * ny < 0){ nx = -nx; ny = -ny; }
-      label(m.x + nx * 13, m.y + ny * 13, s.label);
+      const wide = Math.max(0, tw(s.label, FS) / 2 - FS / 2), cands = [];
+      [13, 21].forEach((d) => [0, 0.2, -0.2].forEach((f) => [1, -1].forEach((side) => {
+        cands.push({x:m.x + (b.x - a.x) * f + nx * side * (d + wide * Math.abs(nx)), y:m.y + (b.y - a.y) * f + ny * side * d});
+      })));
+      want(s.label, cands, 2);
     }
   });
   const dir = (v, p) => { const dx = p.x - v.x, dy = p.y - v.y, L = Math.hypot(dx, dy) || 1; return {x:dx / L, y:dy / L}; };
@@ -1388,14 +1462,29 @@ function drawFigure(text){
     const t1 = Math.atan2(a.y - v.y, a.x - v.x), t2 = Math.atan2(b.y - v.y, b.x - v.x);
     let dt = t2 - t1; while (dt <= -Math.PI) dt += 2 * Math.PI; while (dt > Math.PI) dt -= 2 * Math.PI;
     svg.appendChild(mk("path", {d:"M" + r1(v.x + rad * Math.cos(t1)) + " " + r1(v.y + rad * Math.sin(t1)) + " A" + rad + " " + rad + " 0 0 " + (dt > 0 ? 1 : 0) + " " + r1(v.x + rad * Math.cos(t2)) + " " + r1(v.y + rad * Math.sin(t2))}, "mark"));
-    if (q.label){ const tm = t1 + dt / 2; label(v.x + (rad + 15) * Math.cos(tm), v.y + (rad + 15) * Math.sin(tm), q.label); }
+    if (q.label){
+      const tm = t1 + dt / 2, wide = Math.max(0, tw(q.label, FS) / 2 - FS / 2), cands = [];
+      [[0, 15], [0, 24], [0.3, 19], [-0.3, 19], [0, 33]].forEach((o) => { const t = tm + o[0] * Math.sign(dt || 1); cands.push({x:v.x + (rad + o[1] + wide * Math.abs(Math.cos(t))) * Math.cos(t), y:v.y + (rad + o[1]) * Math.sin(t)}); });
+      want(q.label, cands, 1);
+    }
   });
   F.order.forEach((n) => {
     const p = px[n];
     svg.appendChild(mk("circle", {cx:r1(p.x), cy:r1(p.y), r:2.6}, "dot"));
-    const q = away(p, 13); label(q.x, q.y, n);
+    avoid(p.x - 2.6, p.y, p.x + 2.6, p.y, 40);
+    const q = away(p, 13);
+    want(n, ring(p, Math.atan2(q.y - p.y, q.x - p.x), [13, 20], n), 0);
   });
-  F.texts.forEach((t) => label(X(t.x), Y(t.y), t.s));
+  const seenText = [];
+  F.texts.forEach((t) => {
+    const pt = {x:X(t.x), y:Y(t.y)};
+    /* 점 이름을 한 번 더 쓴 글자와, 같은 자리에 같은 글자를 두 번 쓴 것은 겹치기만 하므로 뺀다 */
+    if (px[t.s] && Math.hypot(px[t.s].x - pt.x, px[t.s].y - pt.y) < 24) return;
+    if (seenText.some((o) => o.s === t.s && Math.hypot(o.x - pt.x, o.y - pt.y) < 16)) return;
+    seenText.push({s:t.s, x:pt.x, y:pt.y});
+    want(t.s, [pt].concat(ring(pt, -Math.PI / 2, [12, 20], t.s)), 3);
+  });
+  flush();
   const box = document.createElement("div"); box.className = "fig"; box.appendChild(svg);
   return box;
 }
