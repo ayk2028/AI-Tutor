@@ -137,6 +137,15 @@ math{font-size:1.08em;font-family:"Noto Sans Math","STIX Two Math","Cambria Math
 .linkish.picked{color:var(--ink);background:var(--marker);padding:4px 8px;border-radius:6px;text-decoration:none}
 .submit{margin-top:12px}
 .submit[hidden]{display:none}
+.undo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1.5px dashed var(--ink);border-radius:8px;background:var(--marker);color:var(--ink);font-weight:700}
+.undo[hidden]{display:none}
+.undo button{margin:0}
+.cheerrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cheerrow .filebtn img[hidden]{display:none}
+.cheerpop{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;background:rgba(20,26,44,.6);cursor:pointer}
+.cheerpop img{max-width:min(80vw,440px);max-height:68vh;border-radius:18px;border:5px solid #fff;box-shadow:0 10px 30px rgba(0,0,0,.35);object-fit:contain;background:#fff}
+.cheerpop p{margin:0;padding:6px 18px;border-radius:999px;background:#fff;color:#1b2742;font-size:26px;font-weight:800}
+.cheerpop.bad p{color:#b02a1e}
 
 .feedback .mark{font-family:var(--display);font-size:28px;line-height:1.2;color:var(--pen);margin-bottom:6px}
 .feedback.good .mark{color:var(--ok)}
@@ -352,6 +361,16 @@ textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:ve
       <legend>설명도 검산할까요?</legend>
       <label class="check"><input type="checkbox" id="strictCheck" checked><span>설명을 한 번 더 검토한 뒤에 보여 주기</span></label>
       <p class="fieldnote">문제는 언제나 검산을 통과한 것만 나오고, 수식과 기호의 표기는 언제나 점검한 뒤에 보여 줘요. 이 칸을 켜면 설명의 내용도 검토를 거쳐서, 설명이 나오기까지 조금 더 걸려요.</p>
+    </fieldset>
+
+    <fieldset id="cheerField">
+      <legend>정답·오답 때 띄울 사진</legend>
+      <div class="cheerrow">
+        <label class="filebtn"><input type="file" id="cheerOkFile" accept="image/*"><span>정답일 때 사진 고르기</span><img id="cheerOkImg" alt="정답일 때 사진" hidden></label>
+        <label class="filebtn"><input type="file" id="cheerNoFile" accept="image/*"><span>오답일 때 사진 고르기</span><img id="cheerNoImg" alt="오답일 때 사진" hidden></label>
+      </div>
+      <button type="button" class="linkish" id="cheerClear" hidden>사진 지우기</button>
+      <p class="fieldnote" id="cheerMsg" role="status">사진은 이 기기에만 저장되고 인터넷으로 보내지 않아요. 고르지 않으면 사진 없이 채점만 해요.</p>
     </fieldset>
 
     <button type="button" class="primary" id="startBtn">수업 시작</button>
@@ -822,6 +841,17 @@ const UNITS_MORE = {
     {h:"6학년 1학기", u:["산과 염기","물체의 운동","식물의 구조와 기능","지구의 운동"]},
     {h:"6학년 2학기", u:["계절의 변화","물질의 연소","전기의 이용","과학과 나의 진로"]}
   ],
+  "과학|중1":[
+    {h:"Ⅰ. 과학과 인류의 지속가능한 삶", p:"과학과 인류의 지속가능한 삶", u:["과학적 탐구 방법","과학과 인류 문명","첨단 과학기술과 미래 사회","과학기술과 지속가능한 삶"]},
+    {h:"Ⅱ. 생물의 구성과 다양성 · 1. 생물의 구성", p:"생물의 구성", u:["세포","생물의 구성 단계"]},
+    {h:"Ⅱ. 생물의 구성과 다양성 · 2. 생물의 다양성", p:"생물의 다양성", u:["생물다양성","생물의 분류 방법","생물의 분류","생물다양성보전의 필요성","생물다양성 유지 방안과 실천"]},
+    {h:"Ⅲ. 열 · 1. 열", p:"열", u:["온도와 입자 운동","열평형","열의 이동"]},
+    {h:"Ⅲ. 열 · 2. 비열과 열팽창", p:"비열과 열팽창", u:["비열","열팽창"]},
+    {h:"Ⅳ. 물질의 상태 변화 · 1. 입자의 운동과 물질의 상태", p:"입자의 운동과 물질의 상태", u:["입자의 운동","물질의 상태","물질의 상태 변화","상태 변화와 입자 배열의 변화"]},
+    {h:"Ⅳ. 물질의 상태 변화 · 2. 상태 변화와 열에너지", p:"상태 변화와 열에너지", u:["열에너지를 흡수하는 상태 변화","열에너지를 방출하는 상태 변화","상태 변화와 열에너지의 이용"]},
+    {h:"Ⅴ. 힘의 작용 · 1. 여러 가지 힘", p:"여러 가지 힘", u:["힘의 표현","힘의 평형","중력","탄성력","마찰력","부력"]},
+    {h:"Ⅴ. 힘의 작용 · 2. 힘과 물체의 운동", p:"힘과 물체의 운동", u:["힘이 작용할 때 물체의 운동","여러 가지 상황에서 작용하는 힘"]}
+  ],
   "사회|초5":[
     {h:"5학년 1학기", u:["우리나라 국토 여행","우리나라 지리 탐구","법과 인권의 보장"]},
     {h:"5학년 2학기", u:["유적과 유물로 살펴본 옛 사람들의 생활","달라지는 시대, 변화하는 생활 모습","식민 통치와 저항, 전쟁이 바꾼 사회와 생활"]}
@@ -880,6 +910,7 @@ const UNIT_NOTE = {
   "수학|초5":"천재교과서 수학(2022 개정)의 단원이에요.", "수학|초6":"천재교과서 수학(2022 개정)의 단원이에요.",
   "과학|초5":"천재교과서 과학(2022 개정)의 단원이에요. 2학기는 책의 차례에서 옮긴 작은 단원까지 고를 수 있어요.",
   "과학|초6":"천재교과서 과학(2022 개정)의 큰 단원이에요.",
+  "과학|중1":"학교 교과서(미래엔 과학 1)의 차례에서 옮긴 단원이에요. Ⅵ단원부터는 아직 넣지 못했어요.",
   "사회|초5":"천재교과서 사회(2022 개정)의 큰 단원이에요.", "사회|초6":"천재교과서 사회(2022 개정)의 큰 단원이에요.",
   "역사|초5":"초등학교 역사는 사회 책에 들어 있어요. 사회 책의 역사 단원이에요.", "역사|초6":"초등학교 역사는 사회 책에 들어 있어요. 사회 책의 역사 단원이에요.",
   "국어|초5":"초등학교 국어는 나라에서 만든 교과서 한 가지만 써요. 그 책의 단원이에요.", "국어|초6":"초등학교 국어는 나라에서 만든 교과서 한 가지만 써요. 그 책의 단원이에요.",
@@ -1960,6 +1991,61 @@ async function nextQuestion(c){
   c.asked.push(q.q);
   showQuestion(q, "확인 문제 " + c.asked.length, (res) => afterAnswer(c, q, res), () => nextQuestion(c));
 }
+/* ---------- 정답·오답 사진: 이 기기에만 저장하고 어디로도 보내지 않는다 ---------- */
+const CHEER_KEY = "ai-tutor-cheer-v1", CHEER_NOTE = "사진은 이 기기에만 저장되고 인터넷으로 보내지 않아요. 고르지 않으면 사진 없이 채점만 해요.";
+const Cheer = {ok:"", no:""};
+function cheerLoad(){
+  try {
+    const v = JSON.parse(localStorage.getItem(CHEER_KEY) || "null");
+    if (v && typeof v === "object") ["ok", "no"].forEach((k) => { if (typeof v[k] === "string" && /^data:image\/jpeg;base64,/.test(v[k])) Cheer[k] = v[k]; });
+  } catch (e) {}
+}
+function cheerSave(){ try { localStorage.setItem(CHEER_KEY, JSON.stringify(Cheer)); return true; } catch (e) { return false; } }
+function shrinkPhoto(file, maxEdge){
+  return new Promise((resolve, reject) => {
+    let url = "";
+    try { url = URL.createObjectURL(file); } catch (e) { reject(e); return; }
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const k = Math.min(1, maxEdge / Math.max(im.naturalWidth, im.naturalHeight, 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.82));
+      } catch (e) { reject(e); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image")); };
+    im.src = url;
+  });
+}
+function cheerRender(){
+  [["ok", "cheerOkImg"], ["no", "cheerNoImg"]].forEach((x) => { const im = $(x[1]); if (Cheer[x[0]]){ im.src = Cheer[x[0]]; im.hidden = false; } else { im.removeAttribute("src"); im.hidden = true; } });
+  $("cheerClear").hidden = !(Cheer.ok || Cheer.no);
+}
+function cheerPick(kind, input){
+  const f = input.files && input.files[0]; input.value = "";
+  if (!f) return;
+  shrinkPhoto(f, 900).then((data) => {
+    const before = Cheer[kind]; Cheer[kind] = data;
+    if (!cheerSave()){ Cheer[kind] = before; $("cheerMsg").textContent = "사진을 저장하지 못했어요. 이 기기의 저장 공간이 모자라거나 저장이 막혀 있어요."; }
+    else $("cheerMsg").textContent = (kind === "ok" ? "정답" : "오답") + " 사진을 저장했어요. " + CHEER_NOTE;
+    cheerRender();
+  }).catch(() => { $("cheerMsg").textContent = "이 사진은 읽지 못했어요. 다른 사진으로 해 보세요."; });
+}
+function cheerPop(correct){
+  const src = correct ? Cheer.ok : Cheer.no;
+  const old = document.getElementById("cheerPop"); if (old) old.remove();
+  if (!src) return;
+  const ov = el("div", "cheerpop " + (correct ? "good" : "bad")); ov.id = "cheerPop"; ov.setAttribute("role", "status");
+  const im = document.createElement("img"); im.src = src; im.alt = "";
+  ov.append(im, el("p", null, correct ? "정답!" : "아쉬워요, 다시 해 보자"));
+  const close = () => { if (ov.parentNode) ov.remove(); };
+  ov.addEventListener("click", close);
+  document.body.appendChild(ov);
+  setTimeout(close, 2200);
+}
 function optsOf(q){
   if (!q.opts) q.opts = shuffle([{text:q.a, right:true}].concat(q.d.map((d) => ({text:d.text, m:d.m, right:false}))));
   return q.opts;
@@ -1981,17 +2067,24 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
   const flag = el("button", "linkish", "문제가 이상해요 (건너뛰기)"); flag.type = "button";
   const FLAG_TEXT = flag.textContent;
   let sel = null, flagArmed = 0;   /* sel: 고른 보기의 순서. -1은 "잘 모르겠어요" */
+  /* 제출을 누른 뒤 잠깐 동안은 취소하고 다시 고를 수 있다. 채점은 그 뒤에 한다. */
+  const UNDO_SEC = 3;
+  const wait = el("div", "undo"); wait.hidden = true; wait.setAttribute("role", "status");
+  const waitMsg = el("span", null, ""), undoBtn = el("button", "secondary", "취소하고 다시 고르기"); undoBtn.type = "button";
+  wait.append(waitMsg, undoBtn);
+  let timer = 0, tick = 0;
+  function hold(on){ buttons.forEach((b) => { b.disabled = on; }); idk.disabled = on; flag.disabled = on; send.hidden = on; wait.hidden = !on; }
   function lock(){
     buttons.forEach((b) => { b.disabled = true; });
     idk.disabled = true; flag.disabled = true; send.disabled = true; send.hidden = true; S.pending = null;
   }
   function choose(i){
-    if (S.busy) return;
-    sel = i;
+    if (S.busy || timer) return;
+    sel = i === sel ? null : i;   /* 고른 번호를 한 번 더 누르면 고르기를 취소한다 */
     buttons.forEach((b, k) => { b.classList.toggle("picked", k === sel); b.setAttribute("aria-pressed", k === sel ? "true" : "false"); });
     idk.classList.toggle("picked", sel === -1); idk.setAttribute("aria-pressed", sel === -1 ? "true" : "false");
-    send.disabled = false;
-    send.textContent = sel === -1 ? "'잘 모르겠어요'로 제출" : (sel + 1) + "번으로 제출";
+    send.disabled = sel === null;
+    send.textContent = sel === null ? "번호를 골라 주세요" : sel === -1 ? "'잘 모르겠어요'로 제출" : (sel + 1) + "번으로 제출";
   }
   opts.forEach((o, i) => {
     const b = el("button", "choice"); b.type = "button"; b.setAttribute("aria-pressed", "false");
@@ -2002,8 +2095,28 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
   idk.setAttribute("aria-pressed", "false");
   idk.addEventListener("click", () => choose(-1));
   send.addEventListener("click", () => {
-    if (S.busy || sel === null) return;
-    const ms = Date.now() - shownAt, ri = opts.findIndex((x) => x.right);
+    if (S.busy || sel === null || timer) return;
+    const ms = Date.now() - shownAt;
+    let left = UNDO_SEC;
+    const who = sel === -1 ? "'잘 모르겠어요'로" : (sel + 1) + "번으로";
+    const show = () => { waitMsg.textContent = who + " 제출했어요. " + left + "초 뒤에 " + (silent ? "다음으로 넘어가요." : "채점해요."); };
+    const fire = () => {
+      if (S.pending !== q){ clearInterval(tick); timer = 0; return; }
+      if (S.busy){ timer = setTimeout(fire, 400); return; }
+      clearInterval(tick); timer = 0; wait.hidden = true;
+      grade(ms);
+    };
+    show(); hold(true);
+    tick = setInterval(() => { left--; if (left > 0) show(); }, 1000);
+    timer = setTimeout(fire, UNDO_SEC * 1000);
+  });
+  undoBtn.addEventListener("click", () => {
+    if (!timer) return;
+    clearTimeout(timer); clearInterval(tick); timer = 0;
+    hold(false);
+  });
+  function grade(ms){
+    const ri = opts.findIndex((x) => x.right);
     lock();
     if (sel === -1){
       if (!silent && buttons[ri]) buttons[ri].classList.add("right");
@@ -2015,9 +2128,10 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
       b.classList.remove("picked");
       b.classList.add(o.right ? "right" : "wrong");
       if (!o.right && buttons[ri]) buttons[ri].classList.add("right");
+      cheerPop(o.right);
     }
     onAnswer({correct:o.right, picked:o.text, mis:o.m || "", dontKnow:false, ms:ms});
-  });
+  }
   flag.addEventListener("click", () => {
     if (S.busy) return;
     if (Date.now() - flagArmed > 4000){
@@ -2030,7 +2144,7 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
     onSkip();
   });
   foot.append(idk, flag);
-  card.append(box, send, foot);
+  card.append(box, send, wait, foot);
 }
 function feedbackCard(q, res){
   const fb = addCard("feedback " + (res.correct ? "good" : "bad"));
@@ -3511,6 +3625,14 @@ actionBtn.addEventListener("click", () => {
   if (S.busy || !actionHandler) return;
   const h = actionHandler;
   h();
+});
+cheerLoad(); cheerRender();
+$("cheerOkFile").addEventListener("change", (e) => cheerPick("ok", e.target));
+$("cheerNoFile").addEventListener("change", (e) => cheerPick("no", e.target));
+$("cheerClear").addEventListener("click", () => {
+  Cheer.ok = ""; Cheer.no = "";
+  try { localStorage.removeItem(CHEER_KEY); } catch (e) {}
+  $("cheerMsg").textContent = "사진을 지웠어요. " + CHEER_NOTE; cheerRender();
 });
 $("askForm").addEventListener("submit", (e) => {
   e.preventDefault();
