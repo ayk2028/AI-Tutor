@@ -140,6 +140,20 @@ math{font-size:1.08em;font-family:"Noto Sans Math","STIX Two Math","Cambria Math
 .linkish.picked{color:var(--ink);background:var(--marker);padding:4px 8px;border-radius:6px;text-decoration:none}
 .submit{margin-top:12px}
 .submit[hidden]{display:none}
+/* 연습장: 좁은 화면에서는 아래쪽, 가로로 넓은 화면에서는 오른쪽에 붙는다 */
+#pad{position:fixed;z-index:40;left:0;right:0;bottom:0;height:44%;display:flex;flex-direction:column;background:#fff;color:#1b2742;border:0 solid var(--ink);border-top-width:2px}
+body.pad-open #app{height:56%}
+.padbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-bottom:1.5px solid #c9d1e3;background:#f4f6fb}
+.padbar strong{font-family:var(--display);font-size:19px;margin-right:auto}
+.padbar .mini{color:#3d4865;border-color:#aab3c9;min-height:34px}
+.padbar .mini[aria-pressed="true"]{background:#ffe24d;border-color:#1b2742;color:#1b2742}
+.padwrap{flex:1;min-height:0;position:relative;background-color:#fff;background-image:linear-gradient(#e3e8f3 1px,transparent 1px);background-size:100% 30px}
+#padCanvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.padnote{margin:0;padding:3px 10px;font-size:12px;color:#6a748d;border-top:1px solid #dfe4ee;background:#f4f6fb}
+@media (min-width:860px) and (orientation:landscape){
+  #pad{left:auto;top:0;height:auto;width:46vw;border-top-width:0;border-left-width:2px}
+  body.pad-open #app{height:100%;margin:0;max-width:none;width:54vw}
+}
 .undo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1.5px dashed var(--ink);border-radius:8px;background:var(--marker);color:var(--ink);font-weight:700}
 .undo[hidden]{display:none}
 .undo button{margin:0}
@@ -276,6 +290,7 @@ textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:ve
         <span class="mini pts" id="pointsChip">0점</span>
         <button type="button" class="mini" id="stopVoiceBtn" hidden>읽기 멈춤</button>
         <button type="button" class="mini" id="voiceBtn" aria-pressed="false" hidden>소리 켜기</button>
+        <button type="button" class="mini" id="padBtn" aria-pressed="false">연습장</button>
         <button type="button" class="mini" id="quitBtn">처음으로</button>
       </div>
     </div>
@@ -411,6 +426,19 @@ textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:ve
   </footer>
 
 </div>
+
+<aside id="pad" aria-label="연습장" hidden>
+  <div class="padbar">
+    <strong>연습장</strong>
+    <button type="button" class="mini" id="padPen" aria-pressed="true">펜</button>
+    <button type="button" class="mini" id="padEraser" aria-pressed="false">지우개</button>
+    <button type="button" class="mini" id="padUndo">되돌리기</button>
+    <button type="button" class="mini" id="padClear">모두 지우기</button>
+    <button type="button" class="mini" id="padClose">닫기</button>
+  </div>
+  <div class="padwrap"><canvas id="padCanvas"></canvas></div>
+  <p class="padnote">문제마다 새 쪽이 열려요. 여기에 쓴 것은 저장하거나 어디로 보내지 않아요.</p>
+</aside>
 
 <script>
 /* 단독 앱 연결부.
@@ -1053,6 +1081,18 @@ function addKid(name){
   Data.main.kid = k.id;
   touchMain();
   return k;
+}
+/* 한 아이의 점수, 연속 학습일, 풀이 기록, 지난 수업 목록을 지운다. 이름과 문제집 목록은 남긴다. */
+function resetKid(id){
+  const k = Data.main.kids.find((x) => x.id === id);
+  if (!k) return;
+  k.points = 0; k.streak = 0; k.lastDay = ""; k.done = 0;
+  Data.logs[id] = {rev:0, a:[], w:[], s:[]};
+  touchLog(id);
+  Data.main.history = Data.main.history.filter((h) => h.kid !== id);
+  touchMain();
+  renderKids(); renderHistory();
+  toast("'" + k.name + "'의 기록을 지웠어요");
 }
 function levelOf(p){ return {level:Math.floor(p / LEVEL_STEP) + 1, frac:(p % LEVEL_STEP) / LEVEL_STEP, left:LEVEL_STEP - (p % LEVEL_STEP)}; }
 function dayStr(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
@@ -1979,6 +2019,7 @@ function openLesson(cfg, mode){
   S.types = []; S.dBatches = []; S.exam = null;
   S.pts = {total:0, by:{}}; S.combo = 0; S.askPts = 0; showPoints();
   feed.textContent = "";
+  Pad.free = []; padPage(null);
   $("setup").hidden = true; $("analytics").hidden = true; $("lesson").hidden = false; $("top").hidden = false; $("dock").hidden = false;
   $("topicLabel").textContent = gradeName(S.grade) + " · " + S.topic +
     (mode === "drill" ? " · 유형별 심화" : mode === "exam" ? " · 종합 평가" : cfg.preset ? " (다시 배우기)" : "");
@@ -2135,12 +2176,95 @@ function cheerPop(correct){
   document.body.appendChild(ov);
   setTimeout(close, 2200);
 }
+/* ---------- 연습장: 문제 옆에서 손으로 풀이를 쓰는 칸. 저장하지 않고 어디로도 보내지 않는다 ---------- */
+const Pad = {open:false, tool:"pen", pages:new WeakMap(), free:[], strokes:null, live:null, lastPen:0, ctx:null, trash:null, trashOf:null};
+function padStrokes(){ return Pad.strokes || (Pad.strokes = Pad.free); }
+function padPage(q){   /* 문제마다 쪽을 따로 둔다. 같은 문제로 돌아오면 쓰던 쪽이 다시 열린다 */
+  if (q && typeof q === "object"){ let st = Pad.pages.get(q); if (!st){ st = []; Pad.pages.set(q, st); } Pad.strokes = st; }
+  else Pad.strokes = Pad.free;
+  Pad.live = null;
+  padDraw();
+}
+function padSeg(st, from){
+  const ctx = Pad.ctx, pts = st.p; if (!ctx) return;
+  ctx.globalCompositeOperation = st.e ? "destination-out" : "source-over";
+  ctx.lineWidth = st.e ? 26 : 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#1b2742";
+  ctx.beginPath();
+  const i0 = Math.max(0, from - 2);
+  ctx.moveTo(pts[i0], pts[i0 + 1]);
+  if (pts.length === 2) ctx.lineTo(pts[0] + 0.01, pts[1]);
+  for (let i = i0 + 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
+}
+function padDraw(){
+  const ctx = Pad.ctx; if (!ctx || !Pad.open) return;
+  const c = $("padCanvas");
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.restore();
+  padStrokes().forEach((st) => padSeg(st, 0));
+}
+function padSize(){
+  const c = $("padCanvas"), r = c.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1);
+  if (!r.width || !r.height) return;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+  Pad.ctx = c.getContext("2d"); Pad.ctx.setTransform(d, 0, 0, d, 0, 0);
+  padDraw();
+}
+function padToggle(on){
+  Pad.open = !!on; $("pad").hidden = !on;
+  document.body.classList.toggle("pad-open", !!on);
+  $("padBtn").setAttribute("aria-pressed", on ? "true" : "false");
+  if (on) padSize();
+}
+function padTool(t){ Pad.tool = t; $("padPen").setAttribute("aria-pressed", t === "pen" ? "true" : "false"); $("padEraser").setAttribute("aria-pressed", t === "eraser" ? "true" : "false"); }
+function padInit(){
+  const c = $("padCanvas");
+  const at = (e) => { const r = c.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10]; };
+  c.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "pen") Pad.lastPen = Date.now();
+    /* 펜으로 쓰는 동안에는 화면에 닿은 손바닥을 글씨로 받지 않는다 */
+    if (e.pointerType === "touch" && Date.now() - Pad.lastPen < 15000) return;
+    if (Pad.live || !Pad.ctx) return;
+    e.preventDefault();
+    try { c.setPointerCapture(e.pointerId); } catch (x) {}
+    const st = {e:Pad.tool === "eraser" || (e.pointerType === "pen" && (e.buttons & 32)) ? 1 : 0, p:at(e)};
+    Pad.live = {id:e.pointerId, st:st};
+    padStrokes().push(st); Pad.trash = null;
+    padSeg(st, 0);
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "pen") Pad.lastPen = Date.now();
+    const L = Pad.live; if (!L || L.id !== e.pointerId) return;
+    e.preventDefault();
+    const from = L.st.p.length;
+    let evs = []; try { evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; } catch (x) {}
+    (evs.length ? evs : [e]).forEach((ev) => { const q = at(ev); L.st.p.push(q[0], q[1]); });
+    padSeg(L.st, from);
+  });
+  const end = (e) => { if (Pad.live && Pad.live.id === e.pointerId) Pad.live = null; };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  $("padBtn").addEventListener("click", () => padToggle(!Pad.open));
+  $("padClose").addEventListener("click", () => padToggle(false));
+  $("padPen").addEventListener("click", () => padTool("pen"));
+  $("padEraser").addEventListener("click", () => padTool("eraser"));
+  $("padUndo").addEventListener("click", () => {
+    const st = padStrokes();
+    if (!st.length && Pad.trash && Pad.trashOf === st){ Pad.trash.forEach((x) => st.push(x)); Pad.trash = null; }   /* 방금 모두 지운 것을 되살린다 */
+    else st.pop();
+    padDraw();
+  });
+  $("padClear").addEventListener("click", () => { const st = padStrokes(); if (!st.length) return; Pad.trash = st.splice(0); Pad.trashOf = st; padDraw(); });
+  window.addEventListener("resize", () => { if (Pad.open) padSize(); });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (Pad.open) padSize(); }).observe(c);
+}
 function optsOf(q){
   if (!q.opts) q.opts = shuffle([{text:q.a, right:true}].concat(q.d.map((d) => ({text:d.text, m:d.m, right:false}))));
   return q.opts;
 }
-function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
+function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent, opt){
   S.pending = q;
+  padPage(q);
   const card = addCard("question");
   card.append(el("div", "who", label), rich(q.q));
   if (q.fig){ const fg = drawFigure(q.fig); if (fg) card.append(fg); }
@@ -2153,7 +2277,7 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
   const foot = el("div", "qfoot");
   const send = el("button", "primary submit", "번호를 골라 주세요"); send.type = "button"; send.disabled = true;
   const idk = el("button", "linkish", "잘 모르겠어요"); idk.type = "button";
-  const flag = el("button", "linkish", "문제가 이상해요 (건너뛰기)"); flag.type = "button";
+  const flag = el("button", "linkish", opt && opt.keep ? opt.keep : "문제가 이상해요 (건너뛰기)"); flag.type = "button";
   const FLAG_TEXT = flag.textContent;
   let sel = null, flagArmed = 0;   /* sel: 고른 보기의 순서. -1은 "잘 모르겠어요" */
   /* 제출을 누른 뒤 잠깐 동안은 취소하고 다시 고를 수 있다. 채점은 그 뒤에 한다. */
@@ -2222,7 +2346,8 @@ function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent){
     onAnswer({correct:o.right, picked:o.text, mis:o.m || "", dontKnow:false, ms:ms});
   }
   flag.addEventListener("click", () => {
-    if (S.busy) return;
+    if (S.busy || timer) return;
+    if (opt && opt.keep){ lock(); foot.textContent = "답을 그대로 두었어요."; onSkip(); return; }   /* 답 고치기 화면: 건너뛰기 대신 그대로 두기 */
     if (Date.now() - flagArmed > 4000){
       flagArmed = Date.now(); flag.textContent = "한 번 더 누르면 건너뛰어요";
       setTimeout(() => { if (!flag.disabled && Date.now() - flagArmed >= 3900) flag.textContent = FLAG_TEXT; }, 4000);
@@ -3116,8 +3241,8 @@ function startExam(cfg){
   const d = addCard("divider");
   d.append(el("div", "count", "단원 전체"));
   const h = el("h2"); h.append(el("span", null, "종합 평가")); d.append(h);
-  d.append(el("p", "goal", "기본부터 심화까지 섞여 있어요. 채점과 풀이는 다 푼 뒤에 한꺼번에 봐요."));
-  say("종합 평가예요. 채점과 풀이는 다 푼 뒤에 한꺼번에 봐요.", true);
+  d.append(el("p", "goal", "기본부터 심화까지 섞여 있어요. 다 푼 뒤에 답을 고칠 수 있고, 최종 제출을 누르면 한꺼번에 채점해요."));
+  say("종합 평가예요. 다 푼 뒤에 답을 고칠 수 있고, 최종 제출을 누르면 한꺼번에 채점해요.", true);
   examLoad();
 }
 function examPart(part){
@@ -3152,15 +3277,57 @@ async function examNext(){
       examNext();
       return;
     }
-    examReport();
+    examReview();
     return;
   }
   const q = X.qs[X.idx];
-  const step = (res) => {
-    if (res) record(q, res, "e", q.type || "종합", levelKey(q.level, "기본"));
-    X.results.push({q:q, res:res}); X.idx++; examNext();
-  };
+  /* 답은 모아 두기만 하고, 기록과 채점은 최종 제출 때 한다 */
+  const step = (res) => { X.results.push({q:q, res:res}); X.idx++; examNext(); };
   showQuestion(q, "종합 평가 " + (X.idx + 1) + "번" + (q.level ? " · " + q.level : ""), step, () => step(null), X.idx === 0, true);
+}
+/* 다 푼 뒤, 채점하기 전에 고른 답을 한눈에 보고 고칠 수 있다 */
+function examReview(){
+  const X = S.exam;
+  setPhase("exam"); S.pending = null; padPage(null);
+  if (X.reviewCard) X.reviewCard.remove();
+  const card = addCard("report"); X.reviewCard = card;
+  card.append(el("h2", null, "제출하기 전에 확인해요"));
+  card.append(el("p", "sum", "아직 채점하지 않았어요. 고치고 싶은 문제는 '답 고치기'를 누르고, 다 됐으면 맨 아래의 '최종 제출'을 눌러요."));
+  X.results.forEach((r, i) => {
+    const box = el("div", "review");
+    box.append(el("div", "count", (i + 1) + "번" + (r.q.level ? " · " + r.q.level : "")), rich(r.q.q));
+    if (r.q.fig){ const fg = drawFigure(r.q.fig); if (fg) box.append(fg); }
+    const dl = el("dl"), dd = el("dd");
+    dd.append(!r.res ? el("span", null, "건너뛴 문제예요") : r.res.dontKnow ? el("span", null, "잘 모르겠어요") : inline(r.res.picked));
+    dl.append(el("dt", null, "내가 고른 답"), dd); box.append(dl);
+    if (r.res){
+      const b = el("button", "secondary", (i + 1) + "번 답 고치기"); b.type = "button";
+      b.addEventListener("click", () => examFix(i));
+      box.append(b);
+    }
+    card.append(box);
+  });
+  say("다 풀었어요. 아직 채점하지 않았어요. 고치고 싶은 답이 있으면 고친 뒤에 최종 제출을 눌러요.", true);
+  setAction("최종 제출하고 채점하기", examSubmit);
+}
+function examFix(i){
+  const X = S.exam, r = X.results[i];
+  if (S.busy || !r || !r.res) return;
+  setAction(null);
+  if (X.reviewCard){ X.reviewCard.remove(); X.reviewCard = null; }
+  const back = (res) => {
+    if (res){ res.ms = (res.ms || 0) + (r.res.ms || 0); r.res = res; }
+    examReview();
+  };
+  showQuestion(r.q, "종합 평가 " + (i + 1) + "번 · 답 고치기", back, () => back(null), true, true, {keep:"고치지 않고 그대로 두기"});
+}
+function examSubmit(){
+  const X = S.exam;
+  if (S.busy) return;
+  setAction(null);
+  if (X.reviewCard){ X.reviewCard.remove(); X.reviewCard = null; }
+  X.results.forEach((r) => { if (r.res) record(r.q, r.res, "e", r.q.type || "종합", levelKey(r.q.level, "기본")); });
+  examReport();
 }
 function examReport(){
   setPhase("report"); setAction(null); S.pending = null;
@@ -3453,7 +3620,7 @@ function renderAnalytics(){
 }
 function openAnalytics(){
   S.runId++; S.busy = false; S.phase = "setup"; S.pending = null;
-  stopSpeech();
+  stopSpeech(); padToggle(false);
   ["setup", "lesson", "top", "dock"].forEach((id) => { $(id).hidden = true; });
   $("analytics").hidden = false; $("analytics").scrollTop = 0;
   renderAnalytics();
@@ -3476,6 +3643,20 @@ function renderKids(){
     sum.append(m, el("div", "fieldnote", "다음 레벨까지 " + lv.left + "점"));
     const lg = Data.logs[k.id] || {};
     sum.append(el("div", "fieldnote", "자동으로 저장된 기록: 앱 문제 " + (lg.a || []).length + "개 · 문제집 오답 " + (lg.w || []).length + "개 · 공부 기록 " + (lg.s || []).length + "번"));
+    /* 기록을 처음부터 다시 시작: 잘못 누르지 않도록 두 번 눌러야 지운다 */
+    const RESET_TEXT = "'" + k.name + "'의 점수와 기록 지우고 처음부터 시작";
+    const rs = el("button", "linkish", RESET_TEXT); rs.type = "button";
+    let armed = 0;
+    rs.addEventListener("click", () => {
+      if (Date.now() - armed > 6000){
+        armed = Date.now(); rs.textContent = "한 번 더 누르면 '" + k.name + "'의 점수와 기록이 모두 지워져요. 되돌릴 수 없어요.";
+        rs.classList.add("picked");
+        setTimeout(() => { if (rs.isConnected && Date.now() - armed >= 5900){ rs.textContent = RESET_TEXT; rs.classList.remove("picked"); } }, 6000);
+        return;
+      }
+      resetKid(k.id);
+    });
+    sum.append(rs);
   }
   $("kidName").placeholder = Data.main.kids.length ? "다른 이름 추가" : "이름이나 별명을 적어요";
   showPoints();
@@ -3489,7 +3670,7 @@ function onDataChanged(){
 /* ---------- 시작 화면 ---------- */
 function goSetup(){
   S.runId++; S.busy = false; S.phase = "setup"; S.pending = null;
-  stopSpeech();
+  stopSpeech(); padToggle(false);
   $("lesson").hidden = true; $("top").hidden = true; $("dock").hidden = true; $("analytics").hidden = true;
   $("setup").hidden = false;
   renderKids();
@@ -3715,6 +3896,7 @@ actionBtn.addEventListener("click", () => {
   const h = actionHandler;
   h();
 });
+padInit();
 cheerLoad(); cheerRender();
 $("cheerOkFile").addEventListener("change", (e) => cheerPick("ok", e.target));
 $("cheerNoFile").addEventListener("change", (e) => cheerPick("no", e.target));
