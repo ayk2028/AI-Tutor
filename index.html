@@ -79,6 +79,8 @@ button{cursor:pointer}
 
 /* 가운데: 스크롤 영역 */
 main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 16px 28px}
+.resumerow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-size:15px}
+.resumerow>span{flex:1;min-width:180px}
 
 /* 시작 화면 */
 #setup h1,.page-title{font-family:var(--display);font-size:40px;line-height:1.1;margin:8px 0 6px;text-wrap:balance}
@@ -324,6 +326,7 @@ textarea.textin.deepin{min-height:3.2em}
         <button type="button" id="kidAdd">추가</button>
       </div>
       <div id="kidSummary"></div>
+      <div id="resumeBox"></div>
     </fieldset>
 
     <fieldset>
@@ -1113,6 +1116,7 @@ function addKid(name){
 }
 /* 한 아이의 점수, 연속 학습일, 풀이 기록, 지난 수업 목록을 지운다. 이름과 문제집 목록은 남긴다. */
 function resetKid(id){
+  resumeDropKid(id);
   const k = Data.main.kids.find((x) => x.id === id);
   if (!k) return;
   k.points = 0; k.streak = 0; k.lastDay = ""; k.done = 0;
@@ -1800,6 +1804,8 @@ function makeReader(fresh){
 })();
 
 /* ---------- 상태 ---------- */
+/* 이어서 하기 저장소의 이름과 보관 기간(일). 시작 화면을 그릴 때부터 쓰므로 앞에 둔다. */
+const RESUME_KEY = "ai-tutor-resume-v1", RESUME_DAYS = 30;
 const S = {
   runId:0, grade:"중2", topic:"", concepts:[], ci:0, phase:"setup", busy:false,
   pending:null, lastExplain:"", asks:[], qa:[], answered:0, correct:0, flags:0,
@@ -1871,11 +1877,15 @@ function hardRules(){
     "- 기존 문제집이나 시험의 문제를 옮기지 말고 새로 만든다.\n" +
     "- 풀이를 끝까지 계산해서 정답을 확인한 뒤에 쓴다. 계산 결과가 깔끔한 수가 되도록 숫자를 고른다.\n";
 }
-function examMix(part){
-  const h = hardLevel();
-  return h === 1 ? (part === 1 ? "기본 2개, 응용 2개, 심화 1개" : "기본 1개, 응용 2개, 심화 2개")
-    : h === 2 ? (part === 1 ? "기본 1개, 응용 2개, 심화 2개" : "응용 2개, 심화 3개")
-    : (part === 1 ? "응용 2개, 심화 3개" : "응용 1개, 심화 4개");
+/* 종합 평가는 3문제짜리 묶음 넷을 한꺼번에 만든다. 기본과 응용 묶음은 빠른 등급으로, 심화 묶음만 높은 등급으로 만든다. */
+const EXAM_MIN = 10;
+function examPlan(){
+  const h = hardLevel(), deep = h >= 2;
+  const P = ["앞부분", "가운데 부분", "뒷부분", "여러 부분을 함께 쓰는 내용"];
+  const mix = h === 1 ? ["기본 3개", "기본 1개, 응용 2개", "응용 3개", "심화 3개"]
+    : h === 2 ? ["기본 1개, 응용 2개", "응용 3개", "심화 3개", "심화 3개"]
+    : ["응용 3개", "응용 1개, 심화 2개", "심화 3개", "심화 3개"];
+  return mix.map((m, i) => ({mix:m, part:P[i], deep:deep && m.indexOf("심화") >= 0, join:i === 3}));
 }
 function typesPrompt(){
   return rules() + "\n학습할 내용: " + S.topic + "\n" +
@@ -1894,11 +1904,12 @@ function drillPrompt(pair, offset){
     (seen.length ? "- 이 학생에게서 보인 오개념을 확인할 수 있게 한다: " + seen.join(" / ") + "\n" : "") +
     "\n" + qFormat("@@T\n유형 번호 (위 목록의 번호, 숫자만)\n", 4);
 }
-function examPrompt(part, prev){
+function examPrompt(sp, prev){
   const types = []; prev.forEach((q) => { if (q.type && types.indexOf(q.type) < 0) types.push(q.type); });
-  return rules() + "\n학습할 내용: " + S.topic + "\n\n이 내용 전체를 평가하는 종합 평가의 5지선다 문제 5개를 만든다.\n" +
-    "- 난이도는 " + examMix(part) + "로 하고 쉬운 것부터 놓는다.\n" +
-    "- 문제마다 서로 다른 유형을 다루고, 여러 개념을 함께 써야 풀리는 문제를 1개 이상 넣는다.\n" + hardRules() +
+  return rules() + "\n학습할 내용: " + S.topic + "\n\n이 내용 전체를 평가하는 종합 평가에 넣을 5지선다 문제 3개를 만든다.\n" +
+    "- 난이도는 " + sp.mix + "로 하고 쉬운 것부터 놓는다.\n" +
+    (sp.part ? "- 이 평가의 다른 문제는 따로 만들고 있다. 서로 겹치지 않도록 이번 문제들은 학습할 내용의 " + sp.part + "에서 낸다.\n" : "") +
+    "- 문제마다 서로 다른 유형을 다룬다." + (sp.join ? " 여러 개념을 함께 써야 풀리는 문제를 1개 이상 넣는다." : "") + "\n" + hardRules() +
     (types.length ? "- 앞에서 이미 낸 유형과 겹치지 않게 한다. 이미 낸 유형: " + types.join(", ") + "\n" : "") +
     "\n" + qFormat("@@T\n유형 이름 (15자 이내)\n@@L\n기본, 응용, 심화 중 하나\n", 4);
 }
@@ -2004,6 +2015,7 @@ function setAction(label, handler){
   actionBtn.hidden = !label;
   if (label) actionBtn.textContent = label;
   actionBtn.disabled = S.busy;
+  if (label) resumeSave();
 }
 function askAllowed(){ return S.phase === "explain" || S.phase === "quiz"; }
 function refreshControls(){
@@ -2053,7 +2065,7 @@ function openLesson(cfg, mode){
   $("setup").hidden = true; $("analytics").hidden = true; $("lesson").hidden = false; $("top").hidden = false; $("dock").hidden = false;
   $("topicLabel").textContent = gradeName(S.grade) + " · " + S.topic +
     (mode === "drill" ? " · 유형별 심화" : mode === "exam" ? " · 종합 평가" : mode === "deep" ? " · 깊게 풀기" : cfg.preset ? " (다시 배우기)" : "");
-  S.photo = null; S.deep = null;
+  S.photo = null; S.deep = null; S.done = false;
   setAction(null); setPhase("plan"); renderSteps();
 }
 function startLesson(cfg){
@@ -2293,6 +2305,7 @@ function optsOf(q){
   return q.opts;
 }
 function showQuestion(q, label, onAnswer, onSkip, keepSpeech, silent, opt){
+  resumeSave();
   S.pending = q;
   padPage(q);
   const card = addCard("question");
@@ -2509,6 +2522,7 @@ function verdict(c){
   return {key:"weak", cls:"weak", text:"／ 다시 배워요"};
 }
 function showReport(){
+  resumeClear();
   setPhase("report"); setAction(null);
   S.concepts.forEach((c) => { if (c.status === "current" || c.status === "pending") c.status = "weak"; });
   const vs = S.concepts.map(verdict);
@@ -2789,6 +2803,7 @@ function resultLink(card){
 }
 function photoAsk(first){
   setPhase("upload"); setAction(null); S.pending = null;
+  resumeSave();
   const n = ++upSeq;
   const card = addCard("upload");
   card.append(el("div", "who", first ? "문제집에서 틀린 문제를 찍어 올려 주세요" : "다음 오답을 올려 주세요"));
@@ -2973,6 +2988,7 @@ async function photoExplain(c, it){
   }
 }
 function photoReport(){
+  resumeClear();
   setPhase("report"); setAction(null); S.pending = null;
   S.concepts.forEach((c) => { if (c.status === "current") c.status = "weak"; });
   renderSteps();
@@ -3223,6 +3239,7 @@ async function strategy(t, q, res){
   }
 }
 function drillReport(){
+  resumeClear();
   setPhase("report"); setAction(null); S.pending = null;
   S.types.forEach((t) => { if (t.status === "current") t.status = t.tries ? "weak" : "pending"; });
   renderSteps();
@@ -3266,42 +3283,61 @@ function drillReport(){
 /* ---------- 종합 평가: 풀이와 채점은 끝난 뒤에 한꺼번에 ---------- */
 function startExam(cfg){
   openLesson(cfg, "exam");
-  S.exam = {qs:[], idx:0, results:[], more:null};
+  S.exam = {qs:[], idx:0, results:[], pend:0, wake:[], rounds:0, shown:0, err:null};
   setPhase("exam");
   const d = addCard("divider");
   d.append(el("div", "count", "단원 전체"));
   const h = el("h2"); h.append(el("span", null, "종합 평가")); d.append(h);
-  d.append(el("p", "goal", "기본부터 심화까지 섞여 있어요. 다 푼 뒤에 답을 고칠 수 있고, 최종 제출을 누르면 한꺼번에 채점해요."));
+  d.append(el("p", "goal", "기본부터 심화까지 " + EXAM_MIN + "문제 이상이에요. 첫 문제가 준비되면 바로 시작하고, 푸는 동안 다음 문제를 만들어요. 다 푼 뒤에 답을 고칠 수 있고, 최종 제출을 누르면 한꺼번에 채점해요."));
   say("종합 평가예요. 다 푼 뒤에 답을 고칠 수 있고, 최종 제출을 누르면 한꺼번에 채점해요.", true);
   examLoad();
 }
-function examPart(part){
+function examSort(){
+  const X = S.exam, rank = {"기본":0, "응용":1, "심화":2};
+  const tail = X.qs.slice(X.shown);
+  tail.sort((a, b) => rank[levelKey(a.level, "기본")] - rank[levelKey(b.level, "기본")]);
+  X.qs = X.qs.slice(0, X.shown).concat(tail);
+}
+function examWait(){ return new Promise((res) => S.exam.wake.push(res)); }
+function examBatch(sp){
   const run = S.runId, X = S.exam;
-  return makeVerified(examPrompt(part, X.qs), 4, hardLevel() >= 2).then((qs) => {
-    if (run !== S.runId) return;
-    qs.forEach((q) => X.qs.push(q));
-  });
+  X.pend++;
+  const done = () => { X.pend--; const w = X.wake; X.wake = []; w.forEach((f) => f()); };
+  return makeVerified(examPrompt(sp, X.qs), 4, sp.deep).then((qs) => {
+    if (run !== S.runId || S.exam !== X) return;
+    qs.forEach((q) => { if (!X.qs.some((o) => o.q === q.q)) X.qs.push(q); });
+    examSort(); done();
+  }, (e) => { if (run !== S.runId || S.exam !== X) return; X.err = e; done(); });
+}
+/* 검산을 통과한 문제가 모자라면 묶음을 더 만든다 */
+function examTop(){
+  const X = S.exam;
+  if (!X || S.mode !== "exam" || X.pend > 0 || X.qs.length >= EXAM_MIN || X.rounds >= 3) return;
+  X.rounds++;
+  const h = hardLevel(), n = Math.min(3, Math.ceil((EXAM_MIN - X.qs.length) / 2));
+  for (let i = 0; i < n; i++)
+    examBatch({mix:h === 3 ? "응용 1개, 심화 2개" : h === 2 ? "응용 2개, 심화 1개" : "기본 1개, 응용 2개", part:"", deep:false, join:false}).then(examTop);
 }
 async function examLoad(){
   const run = S.runId, X = S.exam;
   setBusy(true); setAction(null);
-  const wait = addCard("wait", true); wait.append(thinking("평가 문제를 만들고 검산하고 있어요. 조금 걸릴 수 있어요"));
-  try { await examPart(1); }
-  catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, examLoad); return; }
+  const wait = addCard("wait", true); wait.append(thinking("평가 문제를 만들고 검산하고 있어요. 첫 문제가 준비되면 바로 시작해요"));
+  X.rounds = 0; X.err = null;
+  examPlan().forEach((sp) => { examBatch(sp).then(examTop); });
+  while (!X.qs.length && X.pend > 0){ await examWait(); if (run !== S.runId) return; }
   if (run !== S.runId) return;
   wait.remove(); setBusy(false);
-  if (!X.qs.length){ showError({code:"bad_format"}, examLoad); return; }
-  X.more = examPart(2).then(() => { X.more = null; }, () => { X.more = null; });
+  if (!X.qs.length){ showError(X.err || {code:"bad_format"}, examLoad); return; }
   examNext();
 }
 async function examNext(){
   const run = S.runId, X = S.exam;
   setAction(null);
   if (X.idx >= X.qs.length){
-    if (X.more){
+    if (X.pend > 0){
       setBusy(true);
       const wait = addCard("wait"); wait.append(thinking("다음 문제를 준비하고 있어요"));
-      await X.more;
+      await examWait();
       if (run !== S.runId) return;
       wait.remove(); setBusy(false);
       examNext();
@@ -3310,6 +3346,7 @@ async function examNext(){
     examReview();
     return;
   }
+  X.shown = Math.max(X.shown || 0, X.idx + 1);
   const q = X.qs[X.idx];
   /* 답은 모아 두기만 하고, 기록과 채점은 최종 제출 때 한다 */
   const step = (res) => { X.results.push({q:q, res:res}); X.idx++; examNext(); };
@@ -3360,6 +3397,7 @@ function examSubmit(){
   examReport();
 }
 function examReport(){
+  resumeClear();
   setPhase("report"); setAction(null); S.pending = null;
   const X = S.exam;
   const graded = X.results.filter((r) => r.res);
@@ -3668,6 +3706,7 @@ function openAnalytics(){
   pullLog(id).then(() => { if (!$("analytics").hidden && Data.main.kid === id) renderAnalytics(); });
 }
 function renderKids(){
+  renderResume();
   const box = $("kidChips"); box.textContent = "";
   Data.main.kids.forEach((k) => box.append(chip("kid", k.id, k.name, k.id === Data.main.kid)));
   box.hidden = !Data.main.kids.length;
@@ -4418,6 +4457,7 @@ function deepFile(text){
 }
 /* 칸을 채우고 버튼을 눌러야 다음으로 간다. 누른 뒤에는 고칠 수 없다. */
 function deepForm(title, noteText, fields, btnText, onSubmit){
+  resumeSave();
   setPhase("deep"); setAction(null);
   const card = addCard("upload");
   card.append(el("div", "who", title));
@@ -4681,6 +4721,7 @@ async function deepSolveCheck(file, ans){
   }
   if (!it.keyOk && !/SAME/i.test(tagOne(m, "K"))){
     /* 튜터의 답이 답지와 다르면 답지에 맞춰 다시 풀어 본다. 그래도 안 나오면 이 문제는 멈춘다. */
+    if (!it.files){ deepDrop(); return; }
     const r = await deepAsk(photoRetryPrompt(it), {tier:TIER.hard, images:it.files}, "제 풀이가 답지와 달라서 다시 풀어 보고 있어요", again);
     if (!r) return;
     if (/OK/i.test(tagOne(r, "R")) && tagOne(r, "S")){ it.S = tagOne(r, "S"); it.A = it.key; it.keyOk = true; deepSolveCheck(file, ans); }
@@ -4720,6 +4761,7 @@ async function deepSolveCheck(file, ans){
 }
 /* 4단계: 근거 설명. 답이 맞아도 이유를 말하지 못하면 통과가 아니다. */
 function deepWhy(qs){
+  S.deep.cur.qs = qs;
   deepForm(deepHead(3), deepIt().open ? "면접관의 꼬리질문이에요. 내 말로 답해 주세요." : "답이 맞아도 이유를 말할 수 있어야 통과예요. 내 말로 설명해 주세요.",
     qs.map((q) => ({label:q, rich:true, rows:3, max:400, ph:"왜 그런지 내 말로"})), "설명했어요", (v) => deepWhyCheck(qs, v));
 }
@@ -4837,6 +4879,7 @@ function deepFinish(){
   setAction("다음 문제 깊게 풀기", () => deepBegin(false));
 }
 function deepReport(){
+  resumeClear();
   setPhase("report"); setAction(null); S.pending = null;
   const all = S.deep.sum, sum = all.filter((e) => !e.x), n = sum.length;
   const book = sum.filter((e) => e.src === "book");
@@ -5284,7 +5327,7 @@ $("quitBtn").addEventListener("click", () => {
     return;
   }
   quitArmed = Date.now();
-  btn.textContent = "한 번 더 누르면 수업을 끝내요";
+  btn.textContent = "한 번 더 누르면 저장하고 나가요";
   setTimeout(() => { if (quitArmed && Date.now() - quitArmed >= 3900){ quitArmed = 0; btn.textContent = "처음으로"; } }, 4000);
 });
 
@@ -5311,6 +5354,166 @@ $("quitBtn").addEventListener("click", () => {
   syncNote();
   pullLog(Data.main.kid).then(() => { if (S.phase === "setup") renderKids(); });
 })();
+
+/* ---------- 이어서 하기: 학습자마다, 공부 방식마다 수업 도중의 상태를 이 기기에 저장한다 ---------- */
+/* 문제나 답 칸, 다음 버튼이 뜰 때마다 저장하고, 결과 화면이 나오면 지운다. 사진 파일은 저장하지 않는다. */
+function resumeAll(){
+  try { const v = JSON.parse(localStorage.getItem(RESUME_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+}
+function resumeWrite(all){
+  try {
+    localStorage.setItem(RESUME_KEY, JSON.stringify(all, (k, v) =>
+      (v && typeof v === "object" && (typeof v.then === "function" || (window.Node && v instanceof Node) || (window.Blob && v instanceof Blob))) ? null : v));
+    return true;
+  } catch (e) { return false; }
+}
+function resumeSlot(){ return S.mode === "deep" ? (S.deep ? "deep-" + S.deep.src : "") : S.mode; }
+function resumeStep(cur){
+  if (!cur || !cur.it) return -1;
+  const i = cur.steps.findIndex((x) => x.status === "current");
+  return i >= 0 ? i : cur.steps.findIndex((x) => x.status === "pending");
+}
+function resumeSnap(){
+  const head = gradeName(S.grade) + " · " + S.topic;
+  const s = {t:Date.now(), mode:S.mode, grade:S.grade, topic:S.topic, review:S.review, answered:S.answered, correct:S.correct, pts:S.pts, combo:S.combo};
+  if (S.mode === "exam"){
+    const X = S.exam;
+    if (!X || !X.qs.length) return null;
+    s.exam = {qs:X.qs, idx:X.idx, shown:X.shown || 0, results:X.results.map((r) => ({i:X.qs.indexOf(r.q), res:r.res}))};
+    s.label = "종합 평가 · " + head + " · " + (X.idx >= X.qs.length ? "제출 전 확인부터" : (X.idx + 1) + "번부터");
+  } else if (S.mode === "learn"){
+    if (!S.concepts.length) return null;
+    s.concepts = S.concepts.map((c) => Object.assign({}, c, {batch:null}));
+    s.ci = S.ci;
+    s.fin = S.finalQs.length ? {qs:S.finalQs, idx:S.finalIdx} : null;
+    s.label = "개념부터 배우기 · " + head + " · " + (s.fin ? "마지막 확인 " + (S.finalIdx + 1) + "번부터" : "개념 " + (S.ci + 1) + "부터");
+  } else if (S.mode === "drill"){
+    if (!S.types.length) return null;
+    s.types = S.types; s.ci = S.ci;
+    s.label = "유형별 심화 문제 · " + head + " · 유형 " + (S.ci + 1) + "부터";
+  } else if (S.mode === "photo"){
+    const P = S.photo;
+    if (!P || !P.items.length) return null;
+    s.photo = P;
+    s.label = "문제집 공부 · " + gradeName(S.grade) + " · 오답 " + P.items.length + "개를 본 뒤부터";
+  } else if (S.mode === "deep"){
+    const d = S.deep;
+    if (!d) return null;
+    const si = resumeStep(d.cur);
+    if (si < 0 && !d.sum.length) return null;
+    s.deep = {src:d.src, unit:d.unit, sum:d.sum, seen:d.seen, pick:d.pick || [],
+              cur:si >= 0 ? Object.assign({}, d.cur, {it:Object.assign({}, d.cur.it, {files:null, check:null})}) : null};
+    s.label = (d.src === "char" ? "인성 물음" : d.src === "open" ? "기출 유형 문제" : d.src === "past" ? "기출 원본 풀기" : "문제집 심화 문제") + " · " + head + " · " +
+      (si >= 0 ? "풀던 문제의 " + (si + 1) + "단계부터" : "다음 문제부터");
+  } else return null;
+  return s;
+}
+function resumeSave(){
+  try {
+    if (S.done || S.phase === "setup" || S.phase === "report" || $("lesson").hidden) return;
+    const k = kid(), slot = resumeSlot();
+    if (!k || !slot) return;
+    const snap = resumeSnap();
+    if (!snap) return;
+    const all = resumeAll();
+    (all[k.id] || (all[k.id] = {}))[slot] = snap;
+    if (!resumeWrite(all)){ delete all[k.id][slot]; resumeWrite(all); }
+  } catch (e) {}
+}
+function resumeClear(){
+  S.done = true;
+  try {
+    const k = kid(), slot = resumeSlot(), all = resumeAll();
+    if (k && all[k.id] && all[k.id][slot]){ delete all[k.id][slot]; resumeWrite(all); }
+  } catch (e) {}
+}
+function resumeDropKid(id){
+  try { const all = resumeAll(); if (all[id]){ delete all[id]; resumeWrite(all); } } catch (e) {}
+}
+function renderResume(){
+  const box = $("resumeBox");
+  if (!box) return;
+  box.textContent = "";
+  const k = kid(), all = resumeAll(), mine = (k && all[k.id]) || {};
+  const old = Date.now() - RESUME_DAYS * 86400000;
+  const slots = Object.keys(mine).filter((x) => mine[x] && mine[x].t > old && mine[x].label).sort((a, b) => mine[b].t - mine[a].t);
+  if (!slots.length) return;
+  box.append(el("div", "deeplab", k.name + "의 저장된 수업"));
+  slots.forEach((slot) => {
+    const sn = mine[slot], d = new Date(sn.t), row = el("div", "resumerow");
+    row.append(el("span", null, sn.label + " (" + (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2) + " 저장)"));
+    const go = el("button", "primary small", "이어서 하기"); go.type = "button";
+    const del = el("button", "linkish", "지우기"); del.type = "button";
+    go.addEventListener("click", () => { go.disabled = true; resumeStart(slot).then(() => { go.disabled = false; }, () => { go.disabled = false; }); });
+    let armed = 0;
+    del.addEventListener("click", () => {
+      if (Date.now() - armed > 4000){ armed = Date.now(); del.textContent = "한 번 더 누르면 지워요"; return; }
+      const a2 = resumeAll(); if (a2[k.id]){ delete a2[k.id][slot]; resumeWrite(a2); }
+      renderResume();
+    });
+    row.append(go, del); box.append(row);
+  });
+  box.append(el("p", "fieldnote", "수업은 도중에 자동으로 저장돼요. 이 기기에만 저장되고, 사진으로 올린 문제는 저장하지 않아요."));
+}
+async function resumeStart(slot){
+  const k = kid(), all = resumeAll(), sn = k && all[k.id] && all[k.id][slot];
+  if (!sn) { renderResume(); return; }
+  await sampleReady;
+  if (!sample){ $("noSample").hidden = false; return; }
+  if (sn.mode === "photo" || (sn.deep && (sn.deep.src === "book" || sn.deep.src === "past"))){
+    const lim = await sample.limits().catch(() => null);
+    if (!lim || !lim.images){ $("noImages").hidden = false; return; }
+    if (lim.images.mediaTypes && lim.images.mediaTypes.length) photoAccept = lim.images.mediaTypes.join(",");
+  }
+  pullLog(Data.main.kid);
+  resumeOpen(sn);
+}
+function resumeOpen(sn){
+  openLesson({grade:sn.grade, topic:sn.topic}, sn.mode);
+  S.review = !!sn.review; S.answered = sn.answered || 0; S.correct = sn.correct || 0;
+  S.pts = sn.pts && sn.pts.by ? sn.pts : {total:0, by:{}}; S.combo = sn.combo || 0;
+  const d = new Date(sn.t), note = addCard("divider");
+  note.append(el("div", "count", "이어서 하기"),
+    el("p", "goal", (d.getMonth() + 1) + "월 " + d.getDate() + "일에 저장해 둔 곳부터 이어서 해요."));
+  if (sn.mode === "exam"){
+    const qs = sn.exam.qs || [];
+    S.exam = {qs:qs, idx:Math.min(sn.exam.idx || 0, qs.length), pend:0, wake:[], rounds:0, shown:sn.exam.shown || 0, err:null,
+              results:(sn.exam.results || []).filter((r) => r.i >= 0 && qs[r.i]).map((r) => ({q:qs[r.i], res:r.res}))};
+    setPhase("exam");
+    examTop();
+    examNext();
+  } else if (sn.mode === "learn"){
+    S.concepts = sn.concepts.map((c) => Object.assign(newConcept(c), c, {batch:null}));
+    S.ci = Math.min(sn.ci || 0, S.concepts.length - 1);
+    if (sn.fin && sn.fin.qs && sn.fin.qs.length){
+      S.finalQs = sn.fin.qs; S.finalIdx = sn.fin.idx || 0;
+      setPhase("final"); renderSteps(); finalNext();
+    } else if (S.concepts.every((c) => c.status !== "pending" && c.status !== "current")) { renderSteps(); startFinal(); }
+    else beginConcept(S.ci);
+  } else if (sn.mode === "drill"){
+    S.types = sn.types.map((t) => Object.assign(newType(t), t));
+    beginType(Math.min(sn.ci || 0, S.types.length - 1));
+  } else if (sn.mode === "photo"){
+    S.photo = Object.assign({items:[], book:null, bookName:"", rec:null, topic:""}, sn.photo);
+    photoAsk(false);
+  } else if (sn.mode === "deep"){
+    const d0 = sn.deep;
+    S.review = true;
+    S.deep = {src:d0.src, unit:d0.unit, sum:d0.sum || [], seen:d0.seen || [], pick:d0.pick || [], cur:null, hold:false};
+    let si = resumeStep(d0.cur);
+    if (si < 0){ deepBegin(!S.deep.sum.length); return; }
+    const cur = d0.cur, it = cur.it;
+    S.deep.cur = cur; setPhase("deep"); renderSteps();
+    const dv = addCard("divider");
+    dv.append(el("div", "count", "깊게 풀기 " + (S.deep.sum.length + 1) + " · " + S.topic));
+    const card = addCard("question");
+    card.append(el("div", "who", "풀던 문제예요"), rich(it.P));
+    if (it.open) card.append(rich(it.Q));
+    else { if (it.C) card.append(rich(it.C)); if (it.F) card.append(el("p", "fieldnote", "그림: " + it.F)); }
+    if (si === 3 && !(cur.qs && cur.qs.length)) si = 2;
+    [() => deepCond(false), () => deepPlan(false), deepSolve, () => deepWhy(cur.qs), deepVary, deepWrap][si]();
+  }
+}
 
 /* ---------- 화면을 아래로 끌어도 새로 고쳐지지 않게 ---------- */
 /* 수업 화면은 가운데 영역만 스크롤된다. 맨 위에서 더 끌어내리면 브라우저가 페이지를 새로 고쳐 수업이 사라지므로,
