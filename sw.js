@@ -1,5 +1,5 @@
 /* AI 튜터 공책: 앱 껍데기만 보관한다. Claude API 요청과 기록은 건드리지 않는다. */
-const VERSION = "ai-tutor-2026-12-04";
+const VERSION = "ai-tutor-2026-12-06";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 const CDN = ["cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"];
 

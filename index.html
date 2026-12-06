@@ -235,6 +235,9 @@ body.pad-open #app{height:56%}
 .filebtn img{display:block;max-width:100%;max-height:180px;margin-top:8px;border-radius:6px}
 .primary.small{min-height:46px;font-size:21px}
 textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:vertical}
+textarea.textin.deepin{min-height:3.2em}
+.deeplab{font-size:15px;color:var(--muted);margin-top:4px}
+.feedback .deeplab{margin-top:10px}
 .tocbox{display:flex;flex-direction:column;gap:8px}
 .tocbox .secondary{margin-top:0}
 .confirmrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px}
@@ -329,8 +332,18 @@ textarea.textin{min-height:7em;line-height:1.5;font-family:var(--body);resize:ve
         <label><input type="radio" name="mode" id="mode-learn" value="learn"><span>개념부터 배우기</span></label>
         <label><input type="radio" name="mode" id="mode-drill" value="drill"><span>유형별 심화 문제</span></label>
         <label><input type="radio" name="mode" id="mode-exam" value="exam"><span>종합 평가</span></label>
+        <label><input type="radio" name="mode" id="mode-deep" value="deep"><span>과학고 준비</span></label>
       </div>
       <p class="fieldnote" id="modeNote"></p>
+    </fieldset>
+
+    <fieldset id="deepField" hidden>
+      <legend>과학고 준비: 무엇으로 깊게 풀까요?</legend>
+      <div class="chips" id="deepChips">
+        <label><input type="radio" name="deepsrc" id="deep-book" value="book" checked><span>문제집 심화 문제</span></label>
+        <label><input type="radio" name="deepsrc" id="deep-open" value="open"><span>기출 유형 열린 문제</span></label>
+      </div>
+      <p class="fieldnote" id="deepNote"></p>
     </fieldset>
 
     <div id="photoFields">
@@ -996,7 +1009,7 @@ const PTS = {base:{"개념":10, "기본":10, "응용":15, "심화":20}, retry:5,
 const Data = {main:null, logs:{}, remote:null, uid:null, pulled:{}, sync:"wait"};
 function blankMain(){
   return {rev:0, kid:"", kids:[], books:[], tb:{}, subj:"수학", grade:"중2", voice:false, strict:true, history:[],
-          qc:{made:0, dropped:0, expl:0, fixed:0, flags:0, photo:0, photoFail:0, sym:0, symFix:0}};
+          qc:{made:0, dropped:0, expl:0, fixed:0, flags:0, photo:0, photoFail:0, sym:0, symFix:0, deep:0, deepFail:0, open:0, openDrop:0}};
 }
 function fixMain(m){
   const b = blankMain();
@@ -1087,7 +1100,7 @@ function resetKid(id){
   const k = Data.main.kids.find((x) => x.id === id);
   if (!k) return;
   k.points = 0; k.streak = 0; k.lastDay = ""; k.done = 0;
-  Data.logs[id] = {rev:0, a:[], w:[], s:[]};
+  Data.logs[id] = {rev:0, a:[], w:[], s:[], dp:[]};
   touchLog(id);
   Data.main.history = Data.main.history.filter((h) => h.kid !== id);
   touchMain();
@@ -1775,7 +1788,7 @@ const S = {
   runId:0, grade:"중2", topic:"", concepts:[], ci:0, phase:"setup", busy:false,
   pending:null, lastExplain:"", asks:[], qa:[], answered:0, correct:0, flags:0,
   finalPromise:null, finalQs:[], finalIdx:0, review:false,
-  mode:"learn", types:[], dBatches:[], exam:null, photo:null,
+  mode:"learn", types:[], dBatches:[], exam:null, photo:null, deep:null,
   pts:{total:0, by:{}}, combo:0, askPts:0
 };
 function newConcept(c){
@@ -1984,6 +1997,7 @@ function refreshControls(){
   askInput.placeholder = S.phase === "final" ? "마지막 확인 문제는 혼자 풀어요"
     : S.phase === "exam" ? "평가 문제는 혼자 풀어요"
     : S.phase === "upload" ? "사진을 올린 뒤에 질문할 수 있어요"
+    : S.phase === "deep" ? "깊게 풀기에서는 먼저 혼자 생각해요"
     : S.phase === "report" ? "수업이 끝났어요" : "모르는 게 있으면 물어보세요";
 }
 function setBusy(b){ S.busy = b; refreshControls(); }
@@ -1998,7 +2012,7 @@ function showError(e, retry){
 function currentItem(){ return S.mode === "drill" ? S.types[S.ci] : S.mode === "exam" || S.phase === "upload" ? null : S.concepts[S.ci]; }
 function renderSteps(){
   const ol = $("steps"); ol.textContent = "";
-  const items = S.mode === "drill" ? S.types : S.mode === "exam" ? [] : S.concepts;
+  const items = S.mode === "drill" ? S.types : S.mode === "exam" ? [] : S.mode === "deep" ? (S.deep && S.deep.cur ? S.deep.cur.steps : []) : S.concepts;
   ol.hidden = !items.length;
   items.forEach((c, i) => {
     const st = c.status;
@@ -2022,8 +2036,8 @@ function openLesson(cfg, mode){
   Pad.free = []; padPage(null);
   $("setup").hidden = true; $("analytics").hidden = true; $("lesson").hidden = false; $("top").hidden = false; $("dock").hidden = false;
   $("topicLabel").textContent = gradeName(S.grade) + " · " + S.topic +
-    (mode === "drill" ? " · 유형별 심화" : mode === "exam" ? " · 종합 평가" : cfg.preset ? " (다시 배우기)" : "");
-  S.photo = null;
+    (mode === "drill" ? " · 유형별 심화" : mode === "exam" ? " · 종합 평가" : mode === "deep" ? " · 깊게 풀기" : cfg.preset ? " (다시 배우기)" : "");
+  S.photo = null; S.deep = null;
   setAction(null); setPhase("plan"); renderSteps();
 }
 function startLesson(cfg){
@@ -3544,6 +3558,9 @@ function renderAnalytics(){
   let sl = ((Data.logs[k.id] || {}).s || []).slice();
   if (per && per.value === "7"){ const fromS = Date.now() - 7 * 864e5; sl = sl.filter((x) => x.t >= fromS); }
   const sd = buildStudy(sl);
+  let dl = ((Data.logs[k.id] || {}).dp || []).slice();
+  if (per && per.value === "7"){ const fromD = Date.now() - 7 * 864e5; dl = dl.filter((x) => x.t >= fromD); }
+  const dp = buildDeep(dl);
   if (sd.n){
     const ss = el("section", "chart");
     ss.append(el("h3", null, "문제집 공부 기록"));
@@ -3559,7 +3576,8 @@ function renderAnalytics(){
       body.append(rc);
     }
   }
-  if (!st.all.n && !wr.n && !sd.n){ body.append(el("p", "lede", "이 기간에 푼 문제가 없어요. 문제를 풀면 여기에 기록이 쌓여요.")); return; }
+  if (!st.all.n && !wr.n && !sd.n && !dp.n && !dp.dropped){ body.append(el("p", "lede", "이 기간에 푼 문제가 없어요. 문제를 풀면 여기에 기록이 쌓여요.")); return; }
+  deepSection(body, dp);
   if (wr.n){
     const ws = el("section", "chart");
     ws.append(el("h3", null, "문제집 오답"));
@@ -3616,6 +3634,8 @@ function renderAnalytics(){
   qs.append(el("p", null, "아이들이 이상하다고 표시한 문제는 " + qc.flags + "개예요."));
   qs.append(el("p", null, "기호 표기에 문제가 있던 글과 문제는 " + (qc.sym || 0) + "개예요. 글 " + (qc.symFix || 0) + "개는 고쳐서 보여 줬고, 문제는 내지 않았어요."));
   qs.append(el("p", null, "문제집 오답 " + (qc.photo || 0) + "개 중 " + (qc.photoFail || 0) + "개는 제 풀이가 답지와 맞지 않아 설명하지 않았어요."));
+  qs.append(el("p", null, "깊게 풀기에 올린 문제 " + (qc.deep || 0) + "개 중 " + (qc.deepFail || 0) + "개는 두 번 푼 답이 서로 다르거나 답지와 맞지 않아 다루지 않았어요."));
+  qs.append(el("p", null, "만든 열린 문제 " + (qc.open || 0) + "개 중 " + (qc.openDrop || 0) + "개는 검토를 통과하지 못해 내지 않았어요."));
   body.append(qs);
 }
 function openAnalytics(){
@@ -3665,6 +3685,730 @@ function onDataChanged(){
   Voice.on = Voice.mode !== "none" && Data.main.voice === true;
   voiceUI();
   renderSetup();
+}
+
+/* ---------- 과학고 준비: 깊게 풀기 (답이 아니라 과정을 본다. 여섯 단계의 순서는 코드가 정한다) ---------- */
+const DEEP_STEPS = ["조건 정리", "계획", "풀이", "근거 설명", "조건 바꾸기", "한 줄 정리"];
+const DEEP_PTS = {step:5, right:15, variant:15, finish:20};
+const DEEP_DAY = 3;
+/* 서울 지역 과학고가 공개한 소집면접 문항(2020, 2022~2026학년도)의 유형을 정리한 것이다. 문항 원문은 앱에 싣지 않는다. */
+const OPEN_STYLE =
+  "- 생활이나 기술 속의 구체적인 상황을 4~6문장의 제시문으로 준다. 학생의 보고서, 두 사람의 대화, 관찰 기록, 장치 설명 같은 형태로 쓴다.\n" +
+  "- 중학교 교육과정의 개념만으로 답할 수 있어야 한다. 외운 지식을 말하는 문제가 아니라 근거를 들어 설명해야 하는 문제로 만든다.\n" +
+  "- 물음은 다음 가운데 한 가지 형태로 한다: 원인 설명하기 / 방법이나 예를 두 가지 들고 각각의 근거 말하기 / 주어진 도구만으로 실험이나 장치 설계하기 / 두 후보를 비교해 고르고 이유 말하기 / 듣는 사람이 따라 할 수 있게 과정 설명하기.\n" +
+  "- 정답이 하나로 정해지지 않아도 되지만, 좋은 답에 꼭 들어가야 하는 개념과 근거는 분명해야 한다.\n" +
+  "- 수치는 꼭 필요할 때만 쓰고, 쓴다면 계산이 맞아야 한다. 확실하지 않은 사실, 실제 기관이나 제품의 이름은 쓰지 않는다.\n" +
+  "- 그림이 있어야만 풀 수 있는 문제는 만들지 않는다.\n";
+const DEEP_GUARD =
+  "- 다정한 존댓말(해요체)로 쓰고 학생을 탓하지 않는다.\n" +
+  "- 수식은 $...$ 안에 LaTeX로 쓰고 $는 짝을 맞춘다. 굵은 글씨, 제목, 목록 기호 같은 마크다운은 쓰지 않는다.\n" +
+  "- 학생의 말이 표현만 다르고 뜻이 맞으면 맞는 것으로 본다.\n";
+const OUT_ONLY = "아래 형식만 출력한다. 형식 밖의 말은 쓰지 않는다.\n";
+
+function tagAll(list, tag){ return list.filter((t) => t.tag === tag && t.body).map((t) => t.body); }
+function tagOne(list, tag){ const t = list.find((x) => x.tag === tag); return t ? t.body : ""; }
+function deepIt(){ return S.deep.cur.it; }
+function deepWho(){ return "너는 한국의 " + gradeName(S.grade) + " 학생이 답보다 사고 과정을 연습하도록 돕는 튜터다.\n"; }
+function deepFacts(it, withSol){
+  if (it.open) return "제시문: " + it.P + "\n물음: " + it.Q +
+    (withSol ? "\n좋은 답에 들어가야 하는 것:\n" + it.K + "\n예시 답변 방향: " + clip(it.E, 900) : "");
+  return photoFacts(it) + (withSol ? "\n튜터의 풀이: " + clip(it.S, 1200) + "\n튜터가 구한 답: " + it.A : "");
+}
+
+/* ---------- 깊게 풀기: 프롬프트 ---------- */
+function deepReadPrompt(){
+  return "너는 한국의 " + gradeName(S.grade) + " 학생이 문제집의 심화 문제를 스스로 풀도록 돕는 튜터다. 첨부한 사진은 학생이 지금부터 풀 문제다.\n" +
+    "할 일:\n1. 사진 속 문제를 읽는다. 문제가 여러 개 보이면 가운데에 가장 크게 찍힌 문제 하나만 고른다.\n2. 그 문제를 직접 풀어 답을 구한다.\n규칙:\n" +
+    "- 문제 글은 사진에 적힌 대로 옮기고, 보이지 않는 내용을 지어내지 않는다. 수식은 $...$ 안에 LaTeX로 쓴다.\n" +
+    "- 사진에 학생이 미리 써 둔 풀이나 답이 보여도 옮기지 않는다.\n" +
+    "- 글자가 흐리거나 잘려서 문제를 확실히 읽을 수 없으면 @@X 다음 줄에 이유를 한 문장으로 쓰고 끝낸다.\n" +
+    "- 굵은 글씨, 제목, 표 같은 마크다운은 쓰지 않는다.\n" + OUT_ONLY +
+    "@@P\n문제 본문\n@@C\n보기 (객관식이면 번호와 함께 한 줄에 하나씩, 아니면 없음)\n@@F\n그림이나 표가 있으면 무엇이 그려져 있는지 설명 (없으면 없음)\n" +
+    "@@J\n과목 (수학, 과학 등 한 단어)\n@@U\n교육과정 단원 이름\n@@K\n이 문제를 푸는 데 꼭 필요한 개념 하나 (15자 이내)\n" +
+    "@@D\n난이도: 기본, 응용, 심화 중 하나\n@@S\n풀이 (단계별로)\n@@A\n최종 답 (객관식이면 번호와 값)";
+}
+function deepCheckPrompt(it){
+  return "너는 문제를 검산하는 사람이다. 첨부한 사진과 아래 글은 같은 문제다. 이 문제를 처음부터 직접 푼다.\n" + photoFacts(it) +
+    "\n대상 학년: " + gradeName(S.grade) + ". 수식은 $...$ 안의 LaTeX다.\n\n" +
+    "끝까지 푼 다음에, 다른 사람이 구한 답 '" + it.A + "'와 내가 구한 답이 같은 값인지 판단한다.\n" +
+    "- 표기만 다르고 값이 같으면 같은 것이다(예: 3번과 ③, 1/2과 0.5).\n" +
+    "- 문제가 성립하지 않거나, 조건이 모자라거나, 글과 사진이 서로 다르면 DIFF로 한다.\n- 다른 사람의 답에 맞추려고 풀이를 바꾸지 않는다.\n" + OUT_ONLY +
+    "@@S\n풀이 (단계별로)\n@@A\n내가 구한 답\n@@R\nSAME 또는 DIFF";
+}
+function deepCondPrompt(it, v){
+  return deepWho() + deepFacts(it, true) + "\n\n학생이 풀기 전에 문제를 정리한 내용\n" +
+    (it.open ? "묻는 것: " : "구하는 것: ") + v[0] + "\n" + (it.open ? "제시문이 알려 준 것: " : "주어진 조건: ") + v[1] + "\n\n" +
+    "학생이 구하는 것(묻는 것)을 바르게 잡았는지, 풀이에 꼭 필요한 조건을 빠뜨리지 않았는지 판단한다.\n규칙:\n" + DEEP_GUARD +
+    "- 풀이 방법, 쓸 개념, 답은 절대 말하지 않는다.\n" +
+    "- 빠진 조건을 직접 알려 주지 않는다. 문제의 어느 부분을 다시 읽어 보면 좋을지 질문으로 말한다.\n" + OUT_ONLY +
+    "@@R\nOK 또는 MISS\n@@C\n학생에게 해 줄 말 1~2문장. OK이면 잘 잡은 점을 짚는다.";
+}
+function deepPlanPrompt(it, v){
+  return deepWho() + deepFacts(it, true) + "\n\n학생이 세운 계획\n" +
+    (it.open ? "답에 쓸 개념이나 원리: " : "쓸 개념이나 방법: ") + v[0] + "\n" + (it.open ? "그 개념이 이 상황에 맞는 이유: " : "이 문제에서 그것을 써도 되는 근거: ") + v[1] + "\n\n" +
+    "이 계획으로 문제를 풀 수 있는지, 학생이 든 근거가 문제의 조건과 이어지는지 판단한다. 튜터의 풀이와 다른 방법이어도 풀 수 있는 방법이면 OK다.\n규칙:\n" + DEEP_GUARD +
+    "- 답, 계산 결과, 더 좋은 방법의 이름은 말하지 않는다.\n" +
+    "- 계획에 구멍이 있으면 그 구멍을 스스로 찾도록 질문 하나로 되묻는다. 틀렸다고 단정하지 않는다.\n" + OUT_ONLY +
+    "@@R\nOK 또는 ASK\n@@C\n학생에게 해 줄 말 1~2문장. OK이면 근거의 좋은 점을 짚는다.";
+}
+function deepSolvePrompt(it){
+  return deepWho() + "첨부한 사진은 학생이 손으로 쓴 풀이다.\n" + deepFacts(it, true) +
+    "\n답지에 나온 정답: " + it.key + "\n학생이 적은 답: " + it.ans + "\n\n" +
+    "할 일:\n1. 튜터가 구한 답과 답지에 나온 정답이 같은 값인지 판단한다. 표기만 다르면 같은 것이다(예: 3번과 ③, 1/2과 0.5).\n" +
+    "2. 사진 속 풀이를 줄 단위로 읽는다.\n3. 학생이 적은 답이 답지에 나온 정답과 같은 값인지 판단한다.\n" +
+    "4. 풀이에서 줄과 줄 사이에 이유가 빠졌거나 이어지지 않는 곳을 찾아 근거 질문을 만든다.\n규칙:\n" + DEEP_GUARD +
+    "- 학생의 풀이가 튜터의 풀이와 다른 방법이어도 논리가 맞으면 올바른 풀이다. 방법이 다르다는 이유로 문제 삼지 않는다.\n" +
+    "- 틀렸다고 단정하는 말을 쓰지 않고 질문으로만 말한다. 정답, 올바른 값, 올바른 이유는 말하지 않는다.\n" +
+    "- 글자가 흐리거나 잘려서 풀이를 읽을 수 없으면 @@X 다음 줄에 이유를 한 문장으로 쓰고 끝낸다.\n" + OUT_ONLY +
+    "@@K\nSAME 또는 DIFF (튜터가 구한 답과 답지의 정답이 같은 값이면 SAME)\n" +
+    "@@H\n사진에서 읽은 학생의 풀이. 학생이 쓴 줄을 그대로 한 줄씩 옮기고, 고치거나 보태지 않는다.\n" +
+    "@@R\nRIGHT 또는 WRONG (학생이 적은 답이 답지의 정답과 같은 값이면 RIGHT)\n" +
+    "@@Q\n근거 질문. 풀이의 한 줄을 짚어 왜 그렇게 되는지를 묻는 한 문장이다. 이유가 빠진 곳을 고르고, 빠진 곳이 없으면 풀이에서 가장 중요한 줄을 고른다.\n" +
+    "@@Q\n두 번째 근거 질문. 물을 곳이 더 없으면 이 항목을 뺀다.\n" +
+    "@@N\nWRONG일 때만 쓴다. 풀이의 어느 줄을 다시 보면 좋을지 짚어 주는 질문 한 문장.";
+}
+function deepWhyPrompt(it, cur, qs, v){
+  return deepWho() + deepFacts(it, true) + "\n학생이 쓴 " + (it.open ? "답" : "풀이") + ":\n" + clip(cur.H, 900) + "\n\n튜터의 질문과 학생의 답\n" +
+    qs.map((q, i) => "[" + (i + 1) + "] 질문: " + q + "\n학생의 답: " + v[i]).join("\n") + "\n\n" +
+    "질문마다 학생의 답이 왜 그런지를 제대로 설명하는지 판단한다.\n" +
+    "- GOOD: 이유가 맞고 충분하다. PART: 방향은 맞지만 이유가 빠졌거나 흐릿하다. NO: 이유가 아니거나 틀렸다.\n규칙:\n" + DEEP_GUARD +
+    "- 코멘트는 1~2문장으로 쓴다. 잘한 점을 먼저 말하고, 모자란 이유가 있으면 채워 준다. 이 단계에서는 올바른 이유를 알려 줘도 된다.\n" +
+    "- 올바른 이유는 위에 적힌 풀이와 이 학년 교육과정의 개념에 근거한 것만 쓴다.\n" + OUT_ONLY +
+    "질문 순서대로 아래 두 항목을 반복한다.\n@@R\nGOOD, PART, NO 중 하나\n@@C\n코멘트";
+}
+function deepVariantPrompt(it){
+  return rules() + "\n학습할 내용: " + S.topic + "\n\n학생이 방금 아래 문제를 풀었다.\n" + photoFacts(it) + "\n풀이: " + clip(it.S, 900) + "\n\n" +
+    "이 문제에서 조건의 구조 하나를 바꾼 5지선다 문제를 1개 만든다.\n" +
+    "- 숫자만 바꾸면 안 된다. 구하는 대상을 바꾸거나, 조건 하나를 빼거나 더하거나, 거꾸로 묻는 식으로 바꾼다.\n" +
+    "- 원래 문제의 풀이를 외운 학생은 틀리고, 원리를 이해한 학생은 맞히는 문제여야 한다.\n" +
+    "- 원래 문제와 같은 개념을 쓰고 난이도는 비슷하게 한다.\n- 원래 문제를 보지 않아도 풀 수 있게 조건을 모두 다시 쓴다.\n" +
+    hardRules() + "\n" + qFormat("", 4);
+}
+function deepWrapPrompt(it, cur, line){
+  return deepWho() + deepFacts(it, true) + "\n\n학생은 이 문제를 끝까지 다룬 뒤, 핵심 생각을 한 줄로 정리했다.\n학생의 한 줄: " + line + "\n\n" +
+    "이 한 줄이 다른 문제에도 쓸 수 있는 생각을 담았는지 판단한다. 답이나 숫자만 적었거나 이 문제의 겉모습만 말했으면 PART다.\n규칙:\n" + DEEP_GUARD + OUT_ONLY +
+    "@@R\nGOOD 또는 PART\n@@C\n코멘트 1~2문장. 잘 잡은 점을 먼저 말한다.\n@@I\n튜터가 쓴 한 줄 정리. 다른 문제에도 쓸 수 있는 생각으로 한 문장.";
+}
+function deepOpenPrompt(){
+  const d = S.deep;
+  return rules() + "\n과목과 단원: " + d.unit + "\n\n과학고 면접에서 쓰는 형태의 열린 문제를 1개 만든다.\n" + OPEN_STYLE +
+    (d.seen.length ? "- 이번 수업에서 이미 낸 소재와 겹치지 않게 한다. 이미 낸 소재: " + d.seen.join(", ") + "\n" : "") +
+    "- 기존 시험이나 면접의 문제를 옮기지 말고 새로 만든다.\n" + OUT_ONLY +
+    "@@T\n소재 (10자 이내)\n@@P\n제시문\n@@Q\n물음 (한 가지만 묻는다)\n@@K\n좋은 답에 꼭 들어가야 하는 개념이나 근거 (한 줄에 하나씩, 2~3개)\n" +
+    "@@E\n예시 답변 방향 (3~4문장. 하나뿐인 답이 아니라 한 가지 예다)\n@@V\n제시문의 조건 하나를 바꾸면 답이 어떻게 달라지는지 묻는 추가 물음 (한 문장)\n@@W\n추가 물음의 답변 방향 (2문장)";
+}
+function deepOpenCheckPrompt(t){
+  return "너는 한국의 " + gradeName(S.grade) + " 교육과정을 잘 아는 검토자다. 아래는 학생에게 낼 열린 문제와 그 채점 기준이다.\n" +
+    "과목과 단원: " + S.deep.unit + "\n제시문: " + t.P + "\n물음: " + t.Q + "\n좋은 답에 들어가야 하는 것:\n" + t.K + "\n예시 답변 방향: " + t.E +
+    "\n추가 물음: " + t.V + "\n추가 물음의 답변 방향: " + t.W + "\n\n아래를 하나씩 확인한다.\n" +
+    "1. 제시문의 사실과 수치가 맞는가.\n2. 이 학년까지 배운 개념만으로 답할 수 있는가.\n3. 물음이 분명하고 제시문과 어긋나지 않는가.\n" +
+    "4. 채점 기준과 예시 답변 방향이 과학적으로, 수학적으로 옳은가.\n5. 추가 물음의 답변 방향이 옳은가.\n" +
+    "하나라도 문제가 있거나 확신할 수 없으면 BAD로 한다.\n" + OUT_ONLY + "@@R\nOK 또는 BAD\n@@W\nBAD일 때 이유 한 문장";
+}
+function deepAnswerPrompt(it, v){
+  return deepWho() + "면접관처럼 학생의 답을 듣는다.\n" + deepFacts(it, true) + "\n\n학생의 답\n주장: " + v[0] + "\n근거: " + v[1] + "\n근거가 주장을 뒷받침하는 이유: " + v[2] + "\n\n" +
+    "'좋은 답에 들어가야 하는 것'의 항목마다 학생의 답에 들어 있는지 센다. 예시 답변 방향과 달라도 근거가 맞으면 좋은 답이다.\n규칙:\n" + DEEP_GUARD +
+    "- 빠진 항목의 내용을 직접 알려 주지 않는다.\n" +
+    "- 꼬리질문은 학생의 답에서 근거가 약한 곳이나 빠진 곳을 스스로 채우게 하는 질문이다. 한 문장으로 쓴다.\n" + OUT_ONLY +
+    "@@N\n학생의 답에 들어 있는 항목의 수 (숫자만)\n@@C\n코멘트 1~2문장. 잘한 점을 말한다.\n@@Q\n꼬리질문\n@@Q\n두 번째 꼬리질문";
+}
+function deepOpenVaryPrompt(it, a){
+  return deepWho() + deepFacts(it, true) + "\n\n추가 물음: " + it.V + "\n추가 물음의 답변 방향: " + it.W + "\n학생의 답: " + a + "\n\n" +
+    "학생이 조건이 바뀐 것을 반영해 근거와 함께 답했는지 판단한다. 답변 방향과 달라도 근거가 맞으면 GOOD이다.\n" +
+    "- GOOD: 달라지는 점과 이유가 맞다. PART: 방향은 맞지만 이유가 모자라다. NO: 조건의 변화를 반영하지 못했다.\n규칙:\n" + DEEP_GUARD +
+    "- 코멘트는 1~2문장으로 쓴다. 이 단계에서는 올바른 방향을 알려 줘도 된다.\n" + OUT_ONLY + "@@R\nGOOD, PART, NO 중 하나\n@@C\n코멘트";
+}
+
+/* ---------- 깊게 풀기: 화면 도구 ---------- */
+function deepLog(){
+  const k = kid();
+  if (!k) return null;
+  const l = Data.logs[k.id] || (Data.logs[k.id] = {rev:0, a:[]});
+  if (!Array.isArray(l.dp)) l.dp = [];
+  return l;
+}
+function deepToday(){
+  const k = kid(), l = k && Data.logs[k.id], d0 = new Date();
+  d0.setHours(0, 0, 0, 0);
+  return l && Array.isArray(l.dp) ? l.dp.filter((x) => x.t >= d0.getTime() && !x.x).length : 0;
+}
+function deepMark(i, st){
+  const c = S.deep.cur;
+  c.steps[i].status = st;
+  if (st === "weak" && c.stuck.indexOf(i) < 0) c.stuck.push(i);
+  renderSteps();
+}
+function deepHead(i){ deepMark(i, "current"); return (i + 1) + "단계 · " + DEEP_STEPS[i]; }
+function deepDoneStep(i, ok){
+  const c = S.deep.cur;
+  if (!ok && c.stuck.indexOf(i) < 0) c.stuck.push(i);
+  c.steps[i].status = c.stuck.indexOf(i) < 0 ? "mastered" : "weak";
+  renderSteps();
+}
+function deepFile(text){
+  const box = el("label", "filebtn"), input = el("input"), cap = el("span", null, text), img = el("img");
+  input.type = "file"; input.accept = photoAccept; img.alt = ""; img.hidden = true;
+  input.addEventListener("change", () => {
+    const f = input.files && input.files[0];
+    cap.textContent = f ? "고른 사진: " + f.name : text;
+    img.hidden = true;
+    try { if (f && window.URL && URL.createObjectURL){ img.src = URL.createObjectURL(f); img.hidden = false; } } catch (e) {}
+  });
+  box.append(input, cap, img);
+  return {box:box, input:input};
+}
+/* 칸을 채우고 버튼을 눌러야 다음으로 간다. 누른 뒤에는 고칠 수 없다. */
+function deepForm(title, noteText, fields, btnText, onSubmit){
+  setPhase("deep"); setAction(null);
+  const card = addCard("upload");
+  card.append(el("div", "who", title));
+  if (noteText) card.append(el("p", "fieldnote", noteText));
+  const get = fields.map((f) => {
+    if (f.file){ const ff = deepFile(f.label); card.append(ff.box); return () => (ff.input.files && ff.input.files[0]) || null; }
+    if (f.rich) card.append(rich(f.label)); else card.append(el("div", "deeplab", f.label));
+    const t = el("textarea", "textin deepin");
+    t.rows = f.rows || 2; t.maxLength = f.max || 300; t.placeholder = f.ph || ""; t.setAttribute("aria-label", f.rich ? "내 답" : f.label);
+    card.append(t);
+    return () => t.value.trim();
+  });
+  const msg = el("p", "fieldnote"); msg.setAttribute("role", "status");
+  const go = el("button", "primary small", btnText); go.type = "button";
+  go.addEventListener("click", () => {
+    if (S.busy) return;
+    const vals = get.map((g) => g());
+    const miss = fields.findIndex((f, i) => !f.optional && !vals[i]);
+    if (miss >= 0){ msg.textContent = fields[miss].file ? "사진을 골라 주세요." : "빈칸을 채워 주세요. 짧게 써도 돼요."; return; }
+    msg.textContent = "";
+    card.querySelectorAll("input,textarea,button").forEach((x) => { x.disabled = true; });
+    onSubmit(vals);
+  });
+  card.append(msg, go);
+  const hold = S.deep.hold === true; S.deep.hold = false;
+  say(title + (noteText ? ". " + noteText : ""), !hold);
+  return card;
+}
+/* Claude에게 판단을 맡기고, 학생에게 보여 줄 말은 표기를 점검한 뒤에 돌려준다 */
+async function deepAsk(prompt, opt, waitText, retry){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking(waitText));
+  let list;
+  try {
+    list = parseTagged(await callText(prompt, opt));
+    if (!list.length) throw {code:"bad_format"};
+    for (const t of list){ if ("CQNIH".indexOf(t.tag) >= 0 && t.body) t.body = await symbolPass(t.body); }
+  } catch (e) {
+    if (run !== S.runId) return null;
+    wait.remove(); showError(e, retry);
+    return null;
+  }
+  if (run !== S.runId) return null;
+  wait.remove(); setBusy(false);
+  return list;
+}
+function deepTalk(good, head, text, keep){
+  const c = addCard("feedback " + (good ? "good" : "bad"));
+  c.append(el("div", "mark", head));
+  if (text) c.append(rich(text));
+  say(head.replace(/^[○△／]\s*/, "") + (text ? ". " + text : ""), !keep);
+  return c;
+}
+function deepEndLink(card){
+  const b = el("button", "linkish", "오늘은 여기까지 (결과 보기)"); b.type = "button";
+  b.addEventListener("click", () => {
+    if (S.busy || S.mode !== "deep" || S.phase === "report") return;
+    feed.querySelectorAll("input,textarea,button").forEach((x) => { x.disabled = true; });
+    deepReport();
+  });
+  card.append(b);
+}
+async function deepShowSolution(){
+  const it = deepIt(), cur = S.deep.cur, run = S.runId;
+  if (cur.shown) return;
+  cur.shown = true;
+  setBusy(true);
+  const text = await symbolPass(it.open ? it.E : it.S);
+  if (run !== S.runId) return;
+  setBusy(false);
+  const sol = addCard("tutor", true);
+  sol.append(el("div", "who", it.open ? "예시 답변 방향" : "이 문제의 풀이"), rich(text),
+    el("p", "fieldnote", it.open ? "이것이 하나뿐인 답은 아니에요. 근거가 맞으면 다른 답도 좋은 답이에요." : "답지의 정답과 같은 답이 나오는 것을 확인한 풀이예요."));
+}
+
+/* ---------- 깊게 풀기: 흐름 ---------- */
+function startDeep(cfg){
+  openLesson({grade:cfg.grade, topic:cfg.src === "open" ? cfg.topic : "과학고 준비"}, "deep");
+  S.review = true;
+  S.deep = {src:cfg.src, unit:cfg.topic, sum:[], seen:[], cur:null, hold:false};
+  deepBegin(true);
+}
+function deepBegin(first){
+  const d = S.deep;
+  d.cur = {it:null, steps:DEEP_STEPS.map((t) => ({title:t, status:"pending"})), stuck:[], tries:0, right:null,
+           c:0, p:0, wn:0, wg:0, v:-1, z:0, pred:"", H:"", shown:false};
+  S.pending = null; setPhase("deep"); renderSteps();
+  if (d.src === "open") deepOpenMake(); else deepUpload(first);
+}
+function deepLabel(){ $("topicLabel").textContent = gradeName(S.grade) + " · " + S.topic + " · 깊게 풀기"; }
+
+/* 문제집 문제: 사진을 읽고, 한 번 더 풀어 답이 같을 때만 시작한다. 답지의 정답은 학생이 답을 낸 뒤에 받는다. */
+function deepUpload(first){
+  const card = deepForm(first ? "깊게 풀 문제를 찍어 올려 주세요" : "다음 문제를 올려 주세요",
+    "문제집의 심화 문제 하나를 골라요. 아직 풀지 않은 문제가 좋아요. 답지는 덮어 두세요. 사진과 문제 글은 저장하지 않아요.",
+    [{file:true, label:"문제 사진 고르기"}], "올리기", (v) => deepRead({files:[v[0]]}));
+  const today = deepToday();
+  if (today >= DEEP_DAY) card.insertBefore(el("p", "fieldnote", "오늘은 벌써 " + today + "문제를 깊게 풀었어요. 여기까지만 해도 충분해요."), card.children[1]);
+  if (S.deep.sum.length) deepEndLink(card);
+}
+function deepStartCheck(it){
+  it.check = callText(deepCheckPrompt(it), {tier:TIER.verify, images:it.files}).then(tagMap);
+  it.check.catch(() => {});
+}
+async function deepRead(up){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("사진을 읽고 직접 풀어 보고 있어요. 조금 걸릴 수 있어요"));
+  let m;
+  try { m = tagMap(await callText(deepReadPrompt(), {tier:TIER.hard, images:up.files})); }
+  catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, () => deepRead(up)); return; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  if (m.X || !m.P || !m.A){
+    const c = addCard("error");
+    c.textContent = "사진을 읽기 어려워요. " + (m.X ? m.X + " " : "") + "밝은 곳에서 문제 하나만 크게 찍어 다시 올려 주세요.";
+    deepUpload(false);
+    return;
+  }
+  const it = {files:up.files, key:"", ans:"", H:"", keyOk:false, P:m.P, C:none(m.C), F:none(m.F),
+              J:clip(plainLabel(none(m.J)) || "기타", 12), U:clip(plainLabel(none(m.U)), 30), K:clip(plainLabel(none(m.K)) || "이 문제의 개념", 30),
+              D:levelKey(m.D, "심화"), S:m.S || "", A:m.A};
+  deepStartCheck(it);
+  const card = addCard("question");
+  card.append(el("div", "who", "이렇게 읽었어요. 문제집과 같은가요?"), rich(it.P));
+  if (it.C) card.append(rich(it.C));
+  if (it.F) card.append(el("p", "fieldnote", "그림: " + it.F));
+  const row = el("div", "confirmrow");
+  const yes = el("button", "primary small", "같아요"); yes.type = "button";
+  const no = el("button", "linkish", "달라요, 다시 찍을게요"); no.type = "button";
+  yes.addEventListener("click", () => { if (S.busy) return; yes.disabled = true; no.disabled = true; deepVerify(it); });
+  no.addEventListener("click", () => { if (S.busy) return; yes.disabled = true; no.disabled = true; it.files = null; deepUpload(false); });
+  row.append(yes, no); card.append(row);
+  say("이렇게 읽었어요. 문제집과 같은지 봐 주세요.", true);
+}
+async function deepVerify(it){
+  const run = S.runId;
+  setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("제 풀이가 맞는지 한 번 더 풀어 확인하고 있어요"));
+  let j;
+  try { j = await it.check; if (!j.R) throw {code:"bad_format"}; }
+  catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, () => { deepStartCheck(it); deepVerify(it); }); return; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  Data.main.qc.deep++;
+  if (!/SAME/i.test(j.R)){
+    Data.main.qc.deepFail++; touchMain();
+    const c = addCard("error");
+    c.textContent = "이 문제를 두 번 풀어 봤는데 답이 서로 달랐어요. 틀린 안내를 할 수 있어서 이 문제는 다루지 않을게요. 다른 문제를 올려 주세요.";
+    say("이 문제는 제가 확실하게 풀지 못해서 다루지 않을게요. 다른 문제를 올려 주세요.", true);
+    it.files = null;
+    deepUpload(false);
+    return;
+  }
+  touchMain();
+  S.deep.cur.it = it;
+  S.topic = it.J + (it.U ? ", " + it.U : ""); deepLabel();
+  it.variant = deepVariant(it);
+  const d = addCard("divider");
+  d.append(el("div", "count", "깊게 풀기 " + (S.deep.sum.length + 1) + " · " + S.topic));
+  const h = el("h2"); h.append(el("span", null, "여섯 단계로 깊게 풀어요")); d.append(h);
+  d.append(el("p", "goal", "답보다 과정을 봐요. 정답은 풀이를 낸 뒤에 확인해요."));
+  deepCond(false);
+}
+function deepVariant(it){
+  const p = (async () => {
+    for (let i = 0; i < 2; i++){
+      try { const qs = await makeVerified(deepVariantPrompt(it), 4, false); if (qs.length) return qs[0]; }
+      catch (e) { if (!e || e.code !== "bad_format") throw e; }
+    }
+    return null;
+  })();
+  p.catch(() => {});
+  return p;
+}
+
+/* 1단계: 조건 정리 */
+function deepCond(again){
+  const open = !!deepIt().open;
+  deepForm(deepHead(0) + (again ? " (한 번 더)" : ""),
+    again ? "문제를 다시 읽고 고쳐 써 보세요." : "풀기 전에 문제를 내 말로 정리해요. 짧게 써도 돼요.",
+    [{label:open ? "묻는 것" : "구하는 것", rows:2, max:200},
+     {label:open ? "제시문이 알려 준 것" : "주어진 조건", rows:3, max:400, ph:"문제가 알려 준 것을 빠짐없이"}],
+    "정리했어요", (v) => deepCondCheck(v, again));
+}
+async function deepCondCheck(v, again){
+  const m = await deepAsk(deepCondPrompt(deepIt(), v), {tier:TIER.verify}, "정리한 내용을 문제와 맞춰 보고 있어요", () => deepCondCheck(v, again));
+  if (!m) return;
+  const r = tagOne(m, "R");
+  if (!r){ showError({code:"bad_format"}, () => deepCondCheck(v, again)); return; }
+  const ok = /OK/i.test(r);
+  deepTalk(ok, ok ? "○ 잘 정리했어요" : "／ 한 번 더 읽어 볼까요", tagOne(m, "C"));
+  if (!ok && !again){ deepMark(0, "weak"); S.deep.hold = true; deepCond(true); return; }
+  S.deep.cur.c = ok && !again ? 1 : 0;
+  if (ok && !again) addPoints(DEEP_PTS.step, "조건 정리");
+  deepDoneStep(0, ok);
+  S.deep.hold = true;
+  deepPlan(false);
+}
+/* 2단계: 계획 */
+function deepPlan(again){
+  const open = !!deepIt().open;
+  deepForm(deepHead(1) + (again ? " (한 번 더)" : ""),
+    again ? "튜터의 질문을 생각하면서 계획을 고쳐 써 보세요." : "바로 풀지 말고, 어떻게 풀지 먼저 정해요.",
+    [{label:open ? "답에 쓸 개념이나 원리" : "쓸 개념이나 방법", rows:2, max:200},
+     {label:open ? "그 개념이 이 상황에 맞는 이유" : "이 문제에서 그것을 써도 되는 근거", rows:3, max:400}],
+    "계획했어요", (v) => deepPlanCheck(v, again));
+}
+async function deepPlanCheck(v, again){
+  const m = await deepAsk(deepPlanPrompt(deepIt(), v), {tier:TIER.verify}, "계획을 읽고 있어요", () => deepPlanCheck(v, again));
+  if (!m) return;
+  const r = tagOne(m, "R");
+  if (!r){ showError({code:"bad_format"}, () => deepPlanCheck(v, again)); return; }
+  const ok = /OK/i.test(r);
+  deepTalk(ok, ok ? "○ 좋은 계획이에요" : "／ 계획을 조금 더 생각해 봐요", tagOne(m, "C"));
+  if (!ok && !again){ deepMark(1, "weak"); S.deep.hold = true; deepPlan(true); return; }
+  S.deep.cur.p = ok && !again ? 1 : 0;
+  if (ok && !again) addPoints(DEEP_PTS.step, "계획");
+  deepDoneStep(1, ok);
+  S.deep.hold = true;
+  deepSolve();
+}
+/* 3단계: 풀이. 답을 낸 뒤에 답지를 펴게 하고, 튜터의 풀이를 답지와 대조한다. */
+function deepSolve(){
+  const it = deepIt(), cur = S.deep.cur;
+  if (it.open){ deepAnswer(); return; }
+  deepForm(deepHead(2) + (cur.tries ? " (다시 풀기)" : ""),
+    cur.tries ? "튜터의 질문을 생각하면서 다시 풀고, 새 풀이를 찍어 올려 주세요." : "종이에 풀고 풀이를 찍어 올려 주세요. 줄마다 왜 그렇게 되는지 한 마디씩 붙여 쓰면 좋아요.",
+    [{file:true, label:"내 풀이 사진 고르기"}, {label:"내 답", rows:1, max:60, ph:"예: 3번, 12"}],
+    "풀이 제출", (v) => { if (it.key) deepSolveCheck(v[0], v[1]); else deepKeyAsk(v[0], v[1]); });
+}
+function deepKeyAsk(file, ans){
+  S.deep.hold = false;
+  deepForm("이제 답지를 펴 보세요", "답지에 나온 정답을 적어 주세요. 제 풀이가 답지와 맞는지 확인한 다음에 풀이를 볼게요.",
+    [{label:"답지에 나온 정답", rows:1, max:60, ph:"예: 3번, 12"}], "확인", (v) => { deepIt().key = v[0]; deepSolveCheck(file, ans); });
+}
+function deepDrop(){
+  Data.main.qc.deepFail++; touchMain();
+  const c = addCard("error");
+  c.textContent = "제 풀이가 답지의 정답과 맞지 않아요. 틀린 설명을 할 수 있어서 이 문제는 여기서 멈출게요. 답지의 정답을 잘못 적었을 수도 있으니 부모님과 함께 확인해 보세요.";
+  say("제 풀이가 답지의 정답과 맞지 않아서, 이 문제는 여기서 멈출게요.", true);
+  deepIt().files = null;
+  deepSave(true);
+  setAction("다른 문제 올리기", () => deepBegin(false));
+}
+async function deepSolveCheck(file, ans){
+  const it = deepIt(), cur = S.deep.cur, run = S.runId;
+  it.ans = ans;
+  const again = () => deepSolveCheck(file, ans);
+  const m = await deepAsk(deepSolvePrompt(it), {tier:TIER.hard, images:[file]}, "풀이를 읽고 있어요. 조금 걸릴 수 있어요", again);
+  if (!m) return;
+  if (tagOne(m, "X") || !tagOne(m, "R") || (!it.keyOk && !tagOne(m, "K"))){
+    const c = addCard("error");
+    c.textContent = "풀이 사진을 읽기 어려워요. " + (tagOne(m, "X") ? tagOne(m, "X") + " " : "") + "밝은 곳에서 글씨가 또렷하게 나오게 다시 찍어 주세요.";
+    S.deep.hold = true;
+    deepSolve();
+    return;
+  }
+  if (!it.keyOk && !/SAME/i.test(tagOne(m, "K"))){
+    /* 튜터의 답이 답지와 다르면 답지에 맞춰 다시 풀어 본다. 그래도 안 나오면 이 문제는 멈춘다. */
+    const r = await deepAsk(photoRetryPrompt(it), {tier:TIER.hard, images:it.files}, "제 풀이가 답지와 달라서 다시 풀어 보고 있어요", again);
+    if (!r) return;
+    if (/OK/i.test(tagOne(r, "R")) && tagOne(r, "S")){ it.S = tagOne(r, "S"); it.A = it.key; it.keyOk = true; deepSolveCheck(file, ans); }
+    else deepDrop();
+    return;
+  }
+  it.keyOk = true; it.files = null;
+  cur.H = tagOne(m, "H");
+  const seen = addCard("tutor", true);
+  seen.append(el("div", "who", "제가 읽은 풀이"), rich(cur.H || "읽은 내용이 없어요."),
+    el("p", "fieldnote", "손글씨를 읽은 것이라 틀릴 수 있어요. 다르게 읽었으면 다음에는 더 또렷하게 찍어 주세요."));
+  if (!/RIGHT/i.test(tagOne(m, "R"))){
+    cur.tries++;
+    deepMark(2, "weak");
+    if (cur.tries < 2){
+      deepTalk(false, "／ 답이 답지와 달라요", tagOne(m, "N") || "풀이를 처음부터 한 줄씩 다시 확인해 볼까요?");
+      S.deep.hold = true;
+      deepSolve();
+      return;
+    }
+    cur.right = 0;
+    deepTalk(false, "／ 풀이를 같이 볼게요", "두 번 풀었는데 답이 맞지 않았어요. 괜찮아요. 풀이를 보고 어디서 달라졌는지 찾아봐요.");
+    await deepShowSolution();
+    if (run !== S.runId) return;
+    cur.steps[3].status = "skipped"; renderSteps();
+    setAction("조건을 바꾼 문제로 확인하기", deepVary);
+    return;
+  }
+  cur.right = cur.tries ? 2 : 1;
+  cheerPop(true);
+  addPoints(cur.tries ? DEEP_PTS.step : DEEP_PTS.right, cur.tries ? "다시 풀어 정답" : "정답");
+  deepDoneStep(2, cur.tries === 0);
+  deepTalk(true, "○ 답이 맞아요", "이제 왜 그렇게 되는지 말로 설명해 볼 차례예요.");
+  const qs = tagAll(m, "Q").slice(0, 2);
+  S.deep.hold = true;
+  deepWhy(qs.length ? qs : ["풀이에서 가장 중요한 한 줄을 고르고, 왜 그렇게 되는지 설명해 주세요."]);
+}
+/* 4단계: 근거 설명. 답이 맞아도 이유를 말하지 못하면 통과가 아니다. */
+function deepWhy(qs){
+  deepForm(deepHead(3), deepIt().open ? "면접관의 꼬리질문이에요. 내 말로 답해 주세요." : "답이 맞아도 이유를 말할 수 있어야 통과예요. 내 말로 설명해 주세요.",
+    qs.map((q) => ({label:q, rich:true, rows:3, max:400, ph:"왜 그런지 내 말로"})), "설명했어요", (v) => deepWhyCheck(qs, v));
+}
+async function deepWhyCheck(qs, v){
+  const it = deepIt(), cur = S.deep.cur;
+  const again = () => deepWhyCheck(qs, v);
+  const m = await deepAsk(deepWhyPrompt(it, cur, qs, v), {tier:TIER.verify}, "설명을 읽고 있어요", again);
+  if (!m) return;
+  const pairs = [];
+  m.forEach((t) => { if (t.tag === "R") pairs.push({r:t.body, c:""}); else if (t.tag === "C" && pairs.length) pairs[pairs.length - 1].c = t.body; });
+  if (pairs.length < qs.length){ showError({code:"bad_format"}, again); return; }
+  let good = 0;
+  pairs.slice(0, qs.length).forEach((p, i) => {
+    const g = /GOOD/i.test(p.r), part = /PART/i.test(p.r);
+    if (g) good++;
+    deepTalk(g, (g ? "○ 충분한 설명이에요" : part ? "△ 조금만 더" : "／ 이유를 다시 볼까요") + (qs.length > 1 ? " (" + (i + 1) + ")" : ""), p.c, i > 0);
+  });
+  cur.wn = qs.length; cur.wg = good;
+  if (good) addPoints(DEEP_PTS.step * good, "이유 설명");
+  deepDoneStep(3, good === qs.length);
+  setAction("다음 단계로", deepVary);
+}
+/* 5단계: 조건 바꾸기. 문제집 문제는 검산을 통과한 변형 문제로, 열린 문제는 추가 물음으로 확인한다. */
+async function deepVary(){
+  const it = deepIt(), cur = S.deep.cur, run = S.runId;
+  if (it.open){ deepOpenVary(); return; }
+  deepMark(4, "current");
+  setPhase("deep"); setAction(null); setBusy(true);
+  const wait = addCard("wait"); wait.append(thinking("조건을 바꾼 문제를 만들고 검산하고 있어요"));
+  let q = null;
+  try { q = await it.variant; } catch (e) { q = null; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  if (!q){
+    cur.steps[4].status = "skipped"; renderSteps();
+    addCard("tutor").append(el("p", "note", "검산을 통과한 변형 문제를 만들지 못해서 이 단계는 건너뛸게요."));
+    deepWrap();
+    return;
+  }
+  const card = addCard("tutor");
+  card.append(el("div", "who", "조건을 바꾼 문제예요"), rich(q.q));
+  if (q.fig){ const fg = drawFigure(q.fig); if (fg) card.append(fg); }
+  deepForm(deepHead(4), "풀기 전에 먼저 예측해요. 아까 문제와 무엇이 달라졌고, 그래서 풀이의 어디가 바뀔까요?",
+    [{label:"달라진 점과 바뀌는 곳", rows:2, max:300}], "예측했어요", (v) => {
+      cur.pred = v[0];
+      showQuestion(q, "이제 풀어 보세요", (res) => deepVaryAnswer(q, res),
+        () => { cur.steps[4].status = "skipped"; renderSteps(); deepWrap(); });
+    });
+}
+function deepVaryAnswer(q, res){
+  const it = deepIt(), cur = S.deep.cur;
+  S.answered++; if (res.correct) S.correct++;
+  record(q, res, "deep", it.K, it.D);
+  feedbackCard(q, res);
+  cur.v = res.correct ? 1 : 0;
+  if (res.correct) addPoints(DEEP_PTS.variant, "변형 문제 정답");
+  deepDoneStep(4, res.correct);
+  setAction("마지막 단계로", deepWrap);
+}
+/* 6단계: 한 줄 정리 */
+function deepWrap(){
+  deepForm(deepHead(5), "이 문제에서 배운 핵심 생각을 한 줄로 적어요. 답이 아니라, 다른 문제에도 쓸 수 있는 생각을 적어요.",
+    [{label:"핵심 생각 한 줄", rows:2, max:200}], "정리했어요", (v) => deepWrapCheck(v[0]));
+}
+async function deepWrapCheck(line){
+  const it = deepIt(), cur = S.deep.cur, run = S.runId;
+  const again = () => deepWrapCheck(line);
+  const m = await deepAsk(deepWrapPrompt(it, cur, line), {tier:TIER.verify}, "정리를 읽고 있어요", again);
+  if (!m) return;
+  const r = tagOne(m, "R");
+  if (!r){ showError({code:"bad_format"}, again); return; }
+  const ok = /GOOD/i.test(r);
+  cur.z = ok ? 1 : 0;
+  const c = deepTalk(ok, ok ? "○ 핵심을 잘 잡았어요" : "△ 조금 더 다듬어 봐요", tagOne(m, "C"));
+  const tip = tagOne(m, "I");
+  if (tip) c.append(el("div", "deeplab", "튜터의 한 줄 정리"), rich(tip));
+  if (ok) addPoints(DEEP_PTS.step, "한 줄 정리");
+  deepDoneStep(5, ok);
+  await deepShowSolution();
+  if (run !== S.runId) return;
+  deepFinish();
+}
+function deepSave(dropped){
+  const cur = S.deep.cur, it = cur.it || {}, l = deepLog();
+  const e = {t:Date.now(), g:S.grade, src:S.deep.src, j:it.J || "", u:it.U || "", k:clip((it.open ? it.T : it.K) || "", 30), lv:it.D || "",
+             c:cur.c, p:cur.p, r:cur.right === null ? -1 : cur.right, wn:cur.wn, wg:cur.wg, v:cur.v, z:cur.z, st:cur.stuck.slice(), x:dropped ? 1 : 0};
+  S.deep.sum.push(e);
+  if (!l) return e;
+  l.dp.push(e);
+  if (l.dp.length > 300) l.dp.splice(0, l.dp.length - 300);
+  touchLog(kid().id);
+  return e;
+}
+function deepHollow(e){ return e.src !== "open" && e.r > 0 && e.wn > 0 && e.wg < e.wn; }
+function deepFinish(){
+  const cur = S.deep.cur;
+  const e = deepSave(false);
+  addPoints(DEEP_PTS.finish, "깊게 풀기 완주");
+  setPhase("deep");
+  const card = addCard("report");
+  card.append(el("h2", null, "이 문제를 깊게 풀었어요"));
+  const ul = el("ul", "rows");
+  cur.steps.forEach((s, i) => {
+    const li = el("li"), head = el("div", "rowhead");
+    const v = s.status === "mastered" ? ["solid", "○ 통과"] : s.status === "skipped" ? ["", "건너뜀"] : ["weak", "／ 다시 볼 것"];
+    head.append(el("strong", null, (i + 1) + ". " + s.title), el("span", "pill " + v[0], v[1]));
+    li.append(head); ul.append(li);
+  });
+  card.append(ul);
+  if (deepHollow(e)) card.append(el("p", "sum", "답은 맞았지만 이유 설명이 조금 모자랐어요. 풀이를 쓸 때 줄마다 '왜'를 한 마디씩 붙여 보세요."));
+  const today = deepToday();
+  card.append(el("p", "fieldnote", "오늘 깊게 푼 문제는 " + today + "개예요." + (today >= DEEP_DAY ? " 오늘은 여기까지만 해도 충분해요." : " 하루 2~3문제면 충분해요.")));
+  deepEndLink(card);
+  say("이 문제를 깊게 풀었어요.", true);
+  setAction("다음 문제 깊게 풀기", () => deepBegin(false));
+}
+function deepReport(){
+  setPhase("report"); setAction(null); S.pending = null;
+  const all = S.deep.sum, sum = all.filter((e) => !e.x), n = sum.length;
+  const book = sum.filter((e) => e.src !== "open");
+  const card = addCard("report");
+  card.append(el("h2", null, "과학고 준비: 깊게 풀기 결과"));
+  card.append(el("p", "sum", "깊게 푼 문제 " + n + "개" + (all.length > n ? " · 풀이가 답지와 맞지 않아 멈춘 문제 " + (all.length - n) + "개" : "")));
+  if (book.length){
+    const right = book.filter((e) => e.r > 0);
+    card.append(el("p", "sum", "답이 맞은 문제 " + right.length + "개 · 그중 이유 설명이 모자랐던 문제 " + right.filter(deepHollow).length + "개"));
+  }
+  const vs = sum.filter((e) => e.v >= 0);
+  if (vs.length) card.append(el("p", "sum", "조건을 바꾼 문제 " + vs.length + "개 중 " + vs.filter((e) => e.v === 1).length + "개 통과"));
+  card.append(el("p", "fieldnote", "설명이 충분한지는 AI가 읽고 판단한 것이라 추정이에요."));
+  say("깊게 풀기 결과예요. " + n + "문제를 깊게 풀었어요.", true);
+  saveHistory({t:Date.now(), grade:S.grade, topic:"과학고 준비", kind:"deep", sum:"깊게 풀기 " + n + "문제" + (S.deep.src === "open" ? " (열린 문제)" : "")});
+  if (n) finishBonus();
+  pointsBlock(card);
+  moreButtons(card, [["종합 보고서 보기", openAnalytics], ["처음으로", goSetup]]);
+}
+
+/* 기출 유형 열린 문제: 새로 만들고, 검토를 통과한 것만 낸다. 정답이 하나가 아니므로 채점 기준에 비추어 본다. */
+async function deepOpenMake(){
+  const run = S.runId, d = S.deep;
+  setPhase("deep"); setBusy(true); setAction(null);
+  const wait = addCard("wait"); wait.append(thinking("기출 유형의 열린 문제를 만들고 검토하고 있어요. 1분쯤 걸릴 수 있어요"));
+  let m = null;
+  try {
+    for (let i = 0; i < 2 && !m; i++){
+      const t = tagMap(await callText(deepOpenPrompt(), {tier:TIER.hard}));
+      Data.main.qc.open++;
+      const bad = !t.P || !t.Q || !t.K || !t.E || !t.V || !t.W || [t.P, t.Q, t.E, t.V].some((x) => symbolIssues(x).length > 0);
+      if (!bad){
+        const chk = tagMap(await callText(deepOpenCheckPrompt(t), {tier:TIER.verify}));
+        if (!chk.R) throw {code:"bad_format"};
+        if (/OK/i.test(chk.R)) m = t;
+      }
+      if (!m) Data.main.qc.openDrop++;
+    }
+    touchMain();
+    if (!m) throw {code:"bad_format", userMessage:"검토를 통과한 문제를 만들지 못했어요. 다시 시도해 주세요."};
+  } catch (e) { if (run !== S.runId) return; wait.remove(); showError(e, deepOpenMake); return; }
+  if (run !== S.runId) return;
+  wait.remove(); setBusy(false);
+  const cut = d.unit.indexOf(", ");
+  const it = {open:true, P:m.P, Q:m.Q, K:m.K, E:m.E, V:m.V, W:m.W, D:"심화",
+              J:cut > 0 ? d.unit.slice(0, cut) : "기타", U:clip(cut > 0 ? d.unit.slice(cut + 2) : d.unit, 30), T:clip(plainLabel(none(m.T)) || "열린 문제", 20)};
+  d.cur.it = it; d.seen.push(it.T);
+  const dv = addCard("divider");
+  dv.append(el("div", "count", "깊게 풀기 " + (d.sum.length + 1) + " · " + S.topic));
+  const h = el("h2"); h.append(el("span", null, "기출 유형 열린 문제")); dv.append(h);
+  const card = addCard("question");
+  card.append(el("div", "who", "제시문을 읽고 물음에 답해요"), rich(it.P), rich(it.Q),
+    el("p", "fieldnote", "정답이 하나로 정해진 문제가 아니에요. 근거를 들어 설명하는 연습이에요. 실제 기출 문항이 아니라, 기출의 유형을 따라 새로 만들고 한 번 더 검토한 문제예요."));
+  const flag = el("button", "linkish", "문제가 이상해요 (다른 문제로)"); flag.type = "button";
+  let armed = 0;
+  flag.addEventListener("click", () => {
+    if (S.busy || S.deep.cur.it !== it) return;
+    if (Date.now() - armed > 4000){ armed = Date.now(); flag.textContent = "한 번 더 누르면 다른 문제로 바꿔요"; return; }
+    S.flags++; Data.main.qc.flags++; touchMain();
+    feed.querySelectorAll("input,textarea,button").forEach((x) => { x.disabled = true; });
+    deepBegin(false);
+  });
+  card.append(flag);
+  say(it.P + " " + it.Q, true);
+  S.deep.hold = true;
+  deepCond(false);
+}
+function deepAnswer(){
+  deepForm(deepHead(2), "면접에서 말하듯이 답을 써요. 주장, 근거, 그 근거가 왜 주장을 뒷받침하는지를 나눠 써요.",
+    [{label:"내 답 (주장)", rows:2, max:300}, {label:"근거", rows:3, max:400, ph:"제시문의 내용이나 배운 개념"},
+     {label:"근거가 내 답을 뒷받침하는 이유", rows:3, max:400}], "답 제출", (v) => deepAnswerCheck(v));
+}
+async function deepAnswerCheck(v){
+  const it = deepIt(), cur = S.deep.cur;
+  const m = await deepAsk(deepAnswerPrompt(it, v), {tier:TIER.hard}, "답을 듣고 있어요", () => deepAnswerCheck(v));
+  if (!m) return;
+  const total = it.K.split("\n").filter((x) => x.trim()).length || 1;
+  const n = Math.max(0, Math.min(total, parseInt(tagOne(m, "N"), 10) || 0));
+  cur.H = "주장: " + v[0] + "\n근거: " + v[1] + "\n이유: " + v[2];
+  const ok = n * 3 >= total * 2;
+  cur.right = ok ? 1 : 0;
+  if (ok) addPoints(DEEP_PTS.right, "근거 있는 답");
+  deepDoneStep(2, ok);
+  deepTalk(ok, ok ? "○ 근거가 잘 들어간 답이에요" : "△ 근거를 더 채워 봐요", tagOne(m, "C"));
+  const qs = tagAll(m, "Q").slice(0, 2);
+  S.deep.hold = true;
+  deepWhy(qs.length ? qs : ["방금 답에서 가장 중요한 근거 하나를 고르고, 그 근거가 없다면 답이 어떻게 달라지는지 말해 주세요."]);
+}
+function deepOpenVary(){
+  const it = deepIt();
+  addCard("tutor").append(el("div", "who", "조건을 바꿔 볼게요"), rich(it.V));
+  say(it.V, true);
+  S.deep.hold = true;
+  deepForm(deepHead(4), "조건이 바뀌면 답이 어떻게 달라지는지, 이유와 함께 써요.",
+    [{label:"내 답과 이유", rows:3, max:400}], "답 제출", (v) => deepOpenVaryCheck(v[0]));
+}
+async function deepOpenVaryCheck(a){
+  const it = deepIt(), cur = S.deep.cur;
+  const again = () => deepOpenVaryCheck(a);
+  const m = await deepAsk(deepOpenVaryPrompt(it, a), {tier:TIER.verify}, "답을 듣고 있어요", again);
+  if (!m) return;
+  const r = tagOne(m, "R");
+  if (!r){ showError({code:"bad_format"}, again); return; }
+  const g = /GOOD/i.test(r);
+  cur.v = g ? 1 : 0;
+  deepTalk(g, g ? "○ 잘 따라갔어요" : /PART/i.test(r) ? "△ 조금만 더" : "／ 다시 생각해 봐요", tagOne(m, "C"));
+  if (g) addPoints(DEEP_PTS.variant, "조건 바꾸기");
+  deepDoneStep(4, g);
+  setAction("마지막 단계로", deepWrap);
+}
+/* 종합 보고서에 쓰는 깊게 풀기 통계 */
+function buildDeep(dl){
+  const list = dl.filter((x) => !x.x), n = list.length;
+  const book = list.filter((x) => x.src !== "open"), right = book.filter((x) => x.r > 0);
+  const vs = list.filter((x) => x.v >= 0);
+  return {n:n, dropped:dl.length - n, book:book.length, open:n - book.length,
+    first:book.filter((x) => x.r === 1).length, second:book.filter((x) => x.r === 2).length,
+    right:right.length, hollow:right.filter(deepHollow).length,
+    varN:vs.length, varOk:vs.filter((x) => x.v === 1).length,
+    steps:DEEP_STEPS.map((s, i) => { const w = list.filter((x) => Array.isArray(x.st) && x.st.indexOf(i) >= 0).length; return {label:(i + 1) + ". " + s, n:n, w:w, r:n ? w / n : 0}; })};
+}
+function deepSection(body, dp){
+  if (!dp.n && !dp.dropped) return;
+  const s = el("section", "chart");
+  s.append(el("h3", null, "과학고 준비: 깊게 풀기"));
+  s.append(el("p", null, "깊게 푼 문제 " + dp.n + "개 (문제집 문제 " + dp.book + "개, 열린 문제 " + dp.open + "개)"));
+  if (dp.book) s.append(el("p", null, "문제집 문제 " + dp.book + "개 중 처음에 답이 맞은 것 " + dp.first + "개, 다시 풀어 맞은 것 " + dp.second + "개"));
+  if (dp.right) s.append(el("p", null, "답은 맞았지만 이유 설명이 모자랐던 문제: 답이 맞은 " + dp.right + "개 중 " + dp.hollow + "개"));
+  if (dp.varN) s.append(el("p", null, "조건을 바꾼 문제 " + dp.varN + "개 중 " + dp.varOk + "개 통과"));
+  if (dp.right >= 3 && dp.hollow * 5 >= dp.right * 2) s.append(el("p", null, "답은 맞히지만 이유를 말로 설명하는 데서 자주 막혀요. 풀이를 쓸 때 줄마다 '왜'를 한 마디씩 붙여 쓰는 연습을 권해요."));
+  s.append(el("p", "fieldnote", "'답은 맞았지만 이유 설명이 모자랐던 문제'는 외운 풀이에 기대는지 보는 지표예요. 설명이 충분한지는 AI가 읽고 판단한 것이라 추정이에요."));
+  body.append(s);
+  if (dp.n) body.append(barList("깊게 풀기에서 막힌 단계", dp.steps, "한 번에 통과하지 못한 단계예요. 숫자는 막힌 문제 수 / 깊게 푼 문제 수예요."));
 }
 
 /* ---------- 시작 화면 ---------- */
@@ -3817,8 +4561,9 @@ function renderSetup(){
   renderSubjects();
   renderUnits(g);
   $("strictCheck").checked = Data.main.strict !== false;
-  const md = ["photo", "learn", "drill", "exam"].indexOf(Data.main.mode) >= 0 ? Data.main.mode : "photo";
+  const md = ["photo", "learn", "drill", "exam", "deep"].indexOf(Data.main.mode) >= 0 ? Data.main.mode : "photo";
   $("mode-" + md).checked = true;
+  $("deep-" + (Data.main.deepSrc === "open" ? "open" : "book")).checked = true;
   $("hard-" + hardLevel()).checked = true;
   modeUI();
   renderKids();
@@ -3830,16 +4575,27 @@ function modeUI(){
   const passage = subjNow().passage === true;
   ["drill", "exam"].forEach((k) => { $("mode-" + k).parentNode.hidden = passage; });
   if (passage && (v === "drill" || v === "exam")){ v = "photo"; $("mode-photo").checked = true; }
-  $("photoFields").hidden = v !== "photo";
-  $("unitFields").hidden = v === "photo";
+  const sci = subjNow().id === "수학" || subjNow().id === "과학";
+  $("mode-deep").parentNode.hidden = !sci;
+  if (!sci && v === "deep"){ v = "photo"; $("mode-photo").checked = true; }
+  const ds = document.querySelector('input[name="deepsrc"]:checked');
+  const book = v === "deep" && !(ds && ds.value === "open");
+  $("deepField").hidden = v !== "deep";
+  $("deepNote").textContent = book
+    ? "문제집의 심화 문제를 찍어 올리면 여섯 단계로 풀어요: 조건 정리, 계획, 풀이, 근거 설명, 조건 바꾸기, 한 줄 정리. 답지의 정답은 풀이를 낸 뒤에 적어요. 하루 2~3문제면 충분해요."
+    : "과학고 면접 기출의 유형을 따라 새로 만든 열린 문제로 연습해요. 정답이 하나가 아니고, 근거를 들어 설명하는 연습이에요. 아래에서 단원을 골라 주세요.";
+  $("photoFields").hidden = !(v === "photo" || book);
+  $("unitFields").hidden = v === "photo" || book;
   $("modeNote").textContent = v === "photo" ? "문제집에서 틀린 문제의 사진과 답지의 정답만 올리면 돼요. 왜 틀렸는지 찾고 개념을 설명한 뒤 비슷한 문제로 확인해요."
     : v === "learn" ? (passage ? "지문 없이 개념과 용어를 설명하고 확인 문제를 내요. 지문이 있는 문제는 문제집 공부에서 사진으로 올려요." : "튜터가 개념을 설명하고 확인 문제를 내요.")
+    : v === "deep" ? "답보다 과정을 연습해요. 답이 맞아도 왜 그런지 설명하지 못하면 통과가 아니에요."
     : "심화 문제와 종합 평가는 문제를 만든 뒤 한 번 더 검산해서, 처음에 1~2분쯤 걸릴 수 있어요.";
   if (v === "photo" && passage) $("modeNote").textContent = "국어, 사회, 역사는 문제집 사진으로 공부해요. 지문은 사진에서 읽고, 앱은 새 지문을 만들지 않아요. 틀린 문제의 사진과 답지의 정답을 올려 주세요.";
   $("hardField").hidden = !(v === "drill" || v === "exam");
 }
 renderSetup();
 $("modeChips").addEventListener("change", modeUI);
+$("deepChips").addEventListener("change", (e) => { if (e.target && e.target.name === "deepsrc"){ Data.main.deepSrc = e.target.value; touchMain(); modeUI(); } });
 $("hardChips").addEventListener("change", (e) => { if (e.target && e.target.name === "hard"){ Data.main.hard = Number(e.target.value); touchMain(); } });
 $("kidChips").addEventListener("change", (e) => {
   if (!e.target || e.target.name !== "kid") return;
@@ -3866,7 +4622,9 @@ $("startBtn").addEventListener("click", async () => {
   const what = custom || (u ? u.value : "");
   const mm = document.querySelector('input[name="mode"]:checked');
   $("noUnit").hidden = true;
-  if (!what && mm && mm.value !== "photo"){ $("noUnit").hidden = false; return; }
+  const dsrc = document.querySelector('input[name="deepsrc"]:checked');
+  const deepBook = !!mm && mm.value === "deep" && !(dsrc && dsrc.value === "open");
+  if (!what && mm && mm.value !== "photo" && !deepBook){ $("noUnit").hidden = false; return; }
   const topic = SUBJECTS.some((x) => what.indexOf(x.id + ",") === 0) ? what : sj + ", " + what;
   btn.disabled = true; btn.textContent = "연결하는 중…";
   await sampleReady;
@@ -3880,13 +4638,15 @@ $("startBtn").addEventListener("click", async () => {
   const m = document.querySelector('input[name="mode"]:checked');
   const mode = m ? m.value : "photo";
   Data.main.mode = mode; touchMain();
-  if (mode === "photo"){
+  if (mode === "photo" || deepBook){
     const lim = await sample.limits().catch(() => null);
     if (!lim || !lim.images){ $("noImages").hidden = false; return; }
     if (lim.images.mediaTypes && lim.images.mediaTypes.length) photoAccept = lim.images.mediaTypes.join(",");
-    startPhoto({grade:grade});
+    if (deepBook) startDeep({grade:grade, topic:"", src:"book"});
+    else startPhoto({grade:grade});
     return;
   }
+  if (mode === "deep"){ startDeep({grade:grade, topic:topic, src:"open"}); return; }
   if (mode === "drill") startDrill({grade:grade, topic:topic});
   else if (mode === "exam") startExam({grade:grade, topic:topic});
   else startLesson({grade:grade, topic:topic, prior:priorFor(grade, topic)});
@@ -3952,7 +4712,7 @@ $("quitBtn").addEventListener("click", () => {
   pullLog(Data.main.kid).then(() => { if (S.phase === "setup") renderKids(); });
 })();
 
-window.__tutor = {tidy:tidy, symbolIssues:symbolIssues, plainLabel:plainLabel, drawFigure:drawFigure, renderRich:renderRich, hardRules:hardRules, unitFor:unitFor, parseToc:parseToc, buildStudy:buildStudy, buildWrong:buildWrong, data:() => Data, buildStats:buildStats, suggestions:suggestions, parseQuestions:parseQuestions, parsePlan:parsePlan, parseTagged:parseTagged, speakable:speakable, parseTypes:parseTypes, parseVerify:parseVerify};
+window.__tutor = {tidy:tidy, symbolIssues:symbolIssues, plainLabel:plainLabel, drawFigure:drawFigure, renderRich:renderRich, hardRules:hardRules, unitFor:unitFor, parseToc:parseToc, buildStudy:buildStudy, buildWrong:buildWrong, data:() => Data, buildStats:buildStats, suggestions:suggestions, parseQuestions:parseQuestions, parsePlan:parsePlan, parseTagged:parseTagged, speakable:speakable, parseTypes:parseTypes, parseVerify:parseVerify, buildDeep:buildDeep};
 })();
 </script>
 </body>
